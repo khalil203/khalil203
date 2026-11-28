@@ -1692,3 +1692,7 @@ body:has(#cart.open) #scanReady,body:has(.mbg) #scanReady{display:none!important
 .scan-card details[open] summary::after{transform:rotate(180deg)}
 .scan-card details[open] summary{margin-bottom:10px}
 #upills button{font-weight:700}
+/* ---- v5.7.6 barcode book preview ---- */
+.bkprev{height:min(62vh,430px);overflow:auto;border:1px solid var(--line);border-radius:12px;background:#e2e8f0;padding:8px}
+.bkprev .bk-page{transform:scale(var(--bks,.46));transform-origin:0 0;box-shadow:0 4px 18px #0002;margin-bottom:calc(297mm * (var(--bks,.46) - 1))}
+@media (max-width:560px){.bkprev{--bks:.4}}
