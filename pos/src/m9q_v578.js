@@ -35,28 +35,123 @@ function pdfOverlay(txt, f) {
   if (!el) { document.body.insertAdjacentHTML('beforeend', '<div id="pdfov" class="pdfov"><div><b></b><div class="bar"><i></i></div></div></div>'); el = $('#pdfov'); }
   $('b', el).textContent = txt; $('.bar i', el).style.width = Math.round((f || 0) * 100) + '%';
 }
-async function pagesToPdf(sel, name) {
-  const pr = $('#print');
+/* Fast PDF.
+   • Chrome / Android app / Edge / Firefox: each page is drawn by the browser itself (SVG snapshot) — ~0.1 s a page.
+   • Safari (iPhone/iPad/Mac): falls back to html2canvas, one page at a time with the rest of the app skipped.
+   • Barcodes are added as sharp vector bars, so they scan at any zoom.
+   • The PDF is prepared in the background while the window is open, and cached — tapping the button is instant. */
+const PDF_CACHE = new Map(), PDF_JOBS = new Map(); let PDF_GEN = 0, FO_OK, PDF_FONTS;
+function pdfHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + str.length; }
+function barcodeBars(code) {
+  const o = {}; try { JsBarcode(o, code, { format: bookBarcodeType(code), displayValue: false, margin: 0, flat: true }); }
+  catch (e) { try { JsBarcode(o, code, { format: 'CODE128', displayValue: false, margin: 0, flat: true }); } catch (e2) { return null; } }
+  return (o.encodings || []).map(e => e.data).join('');
+}
+const toDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+/* the app font (Google Fonts) embedded once, so the SVG snapshot looks the same as the screen */
+function pdfFonts() {
+  return PDF_FONTS ||= (async () => {
+    try {
+      const href = $('link[href*="fonts.googleapis"]')?.href; if (!href) return '';
+      const css = await (await fetch(href)).text(), fam = getComputedStyle(document.body).fontFamily.split(',')[0].replace(/["']/g, '').trim();
+      const blocks = css.match(/@font-face\s*{[^}]*}/g) || [], out = [];
+      for (const bl of blocks) {
+        if (!bl.includes(fam)) continue;
+        const ur = (bl.match(/unicode-range:([^;]+)/) || [])[1] || '';
+        if (ur && !/U\+0E|U\+0000-00FF/i.test(ur)) continue;
+        const u = (bl.match(/url\(([^)]+)\)/) || [])[1]; if (!u) continue;
+        out.push(bl.replace(u, await toDataURL(await (await fetch(u.replace(/["']/g, ''))).blob())));
+      }
+      return out.join('\n');
+    } catch (e) { return ''; }
+  })();
+}
+async function foCanvas(page, css, scale) {
+  const w = page.offsetWidth, h = page.offsetHeight, c = page.cloneNode(true);
+  const cs = getComputedStyle(page);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}"><foreignObject x="0" y="0" width="${w}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml" id="pdfwork" style="font-family:${cs.fontFamily.replace(/"/g, "'")};font-size:15px;line-height:1.55;color:#0f172a;-webkit-font-smoothing:antialiased"><style>${css.replace(/</g, '\\3c ')}</style>${new XMLSerializer().serializeToString(c)}</div></foreignObject></svg>`;
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); await img.decode();
+  const cv = document.createElement('canvas'); cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+  return cv;
+}
+async function foSupported() {
+  if (FO_OK !== undefined) return FO_OK;
+  try { const d = document.createElement('div'); d.style.cssText = 'width:20px;height:20px'; d.textContent = 'ก'; document.body.appendChild(d);
+    const cv = await foCanvas(d, '', 1); d.remove(); cv.toDataURL(); FO_OK = true; } catch (e) { FO_OK = false; }
+  return FO_OK;
+}
+async function makePdf(html, cls, gen, silent) {
+  await Promise.all([loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'), loadJsBarcode()]);
+  const fo = await foSupported(); if (!fo) await loadH2C();
+  if (!window.jspdf || (!fo && !window.html2canvas)) throw new Error('โหลดตัวสร้าง PDF ไม่ได้ — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+  const fonts = fo ? await pdfFonts() : '';
+  const work = document.createElement('div'); work.id = 'pdfwork'; work.setAttribute('aria-hidden', 'true');
+  work.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;pointer-events:none;background:#fff';
+  work.innerHTML = html.replaceAll('#print ', '#pdfwork ');
+  /* Chrome/Edge/Android: barcodes → same-size empty boxes, then drawn as vector bars on top (layout matches exactly).
+     Safari/Firefox snapshots lay tables out a little differently, so there the bars are drawn inside the snapshot itself. */
+  const overlay = !fo || (!!window.chrome && /Chrome\//.test(navigator.userAgent));
+  work.querySelectorAll('svg[data-code]').forEach(s => {
+    if (overlay) { const d = document.createElement('div'); d.className = s.getAttribute('class') || ''; d.dataset.code = s.dataset.code;
+      d.setAttribute('style', (s.getAttribute('style') || '') + ';visibility:hidden'); s.replaceWith(d); return; }
+    const c = s.dataset.code; try { JsBarcode(s, c, { format: bookBarcodeType(c), displayValue: false, margin: 0, width: 2, height: 40, flat: true }); }
+    catch (e) { try { JsBarcode(s, c, { format: 'CODE128', displayValue: false, margin: 0, width: 2, height: 40 }); } catch (e2) {} }
+    s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('shape-rendering', 'crispEdges'); s.removeAttribute('width'); s.removeAttribute('height'); s.removeAttribute('data-code');
+  });
+  document.body.appendChild(work);
   try {
-    pdfOverlay('กำลังเตรียม PDF…', 0);
-    await Promise.all([loadH2C(), loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js')]);
-    if (!window.html2canvas || !window.jspdf) throw new Error('โหลดตัวสร้าง PDF ไม่ได้ — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
-    const pages = $$(sel); if (!pages.length) throw new Error('ไม่มีหน้าให้สร้าง');
-    pr.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:210mm';
-    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), scale = isNativeApp() ? 1.8 : 2.2;
+    const pages = [...work.querySelectorAll(cls)]; if (!pages.length) throw new Error('ไม่มีหน้าให้สร้าง');
+    const css = fonts + [...work.querySelectorAll('style')].map(s => s.textContent).join('\n');
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    const keep = new Set(['HEAD', 'STYLE', 'LINK', 'META', 'TITLE', 'BASE']);
     for (let i = 0; i < pages.length; i++) {
-      pdfOverlay(`กำลังสร้าง PDF หน้า ${i + 1}/${pages.length}`, i / pages.length);
-      const cv = await html2canvas(pages[i], { scale, backgroundColor: '#fff', useCORS: true, logging: false });
-      if (i) doc.addPage(); doc.addImage(cv.toDataURL('image/jpeg', .88), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
-      cv.width = cv.height = 0;
+      if (silent && gen !== PDF_GEN) throw new Error('cancelled');
+      const page = pages[i]; if (!silent) pdfOverlay(`กำลังสร้าง PDF หน้า ${i + 1}/${pages.length}`, i / pages.length);
+      const pb = page.getBoundingClientRect(), k = 210 / pb.width;
+      const bars = [...page.querySelectorAll('[data-code]')].map(s => { const r = s.getBoundingClientRect(); return { x: (r.left - pb.left) * k, y: (r.top - pb.top) * k, w: r.width * k, h: r.height * k, code: s.dataset.code }; });
+      const cv = fo ? await foCanvas(page, css, overlay ? 1.7 : 2.4) : await html2canvas(page, { scale: 1.6, backgroundColor: '#fff', logging: false, useCORS: true,
+        ignoreElements: el => !keep.has(el.tagName) && !el.closest?.('head') && !el.contains(page) && !page.contains(el),
+      });
+      if (i) doc.addPage(); doc.addImage(cv.toDataURL('image/jpeg', overlay ? .86 : .88), 'JPEG', 0, 0, 210, 297, undefined, 'FAST'); cv.width = cv.height = 0;
+      doc.setFillColor(0, 0, 0);
+      for (const b of bars) { const d = barcodeBars(b.code); if (!d) continue; const m = b.w / d.length;
+        for (let j = 0; j < d.length;) { if (d[j] !== '1') { j++; continue; } let e = j; while (d[e] === '1') e++; doc.rect(b.x + j * m, b.y, (e - j) * m, b.h, 'F'); j = e; } }
+      await new Promise(r => setTimeout(r, 0));
     }
-    pdfOverlay('กำลังบันทึก…', 1);
-    const blob = doc.output('blob');
-    if (isNativeApp()) await nativeSave(name, blob); else saveBlob(name, blob);
-    toast(isNativeApp() ? 'เลือกแอปเพื่อพิมพ์ / บันทึก / ส่ง PDF' : 'ดาวน์โหลด PDF แล้ว', 'ok');
-    return true;
-  } catch (e) { fail(e); return false; }
-  finally { pr.style.cssText = ''; pdfOverlay(null); }
+    return doc.output('blob');
+  } finally { work.remove(); }
+}
+/* build (or reuse) the PDF for what is in #print now. silent = background preparation, no UI. */
+async function pagesToPdf(html, cls, name, { silent = false } = {}) {
+  const key = pdfHash(cls + html);
+  const deliver = async blob => { if (isNativeApp()) await nativeSave(name, blob); else saveBlob(name, blob);
+    toast(isNativeApp() || printViaPdf() ? 'เลือกแอปเพื่อพิมพ์ / บันทึก / ส่ง PDF' : 'ดาวน์โหลด PDF แล้ว', 'ok'); return true; };
+  try {
+    let blob = PDF_CACHE.get(key);
+    if (!blob) {
+      let job = PDF_JOBS.get(key);
+      if (!job) { const gen = silent ? ++PDF_GEN : PDF_GEN; job = makePdf(html, cls, gen, silent); PDF_JOBS.set(key, job); job.finally(() => PDF_JOBS.delete(key)).catch(() => {}); }
+      if (!silent) pdfOverlay('กำลังเตรียม PDF…', 0);
+      try { blob = await job; }
+      catch (e) { if (!silent && /cancelled/.test(e.message)) { const j2 = makePdf(html, cls, PDF_GEN, false); PDF_JOBS.set(key, j2); blob = await j2; } else throw e; }
+      if (PDF_CACHE.size > 6) PDF_CACHE.delete(PDF_CACHE.keys().next().value); PDF_CACHE.set(key, blob);
+    }
+    return silent ? true : await deliver(blob);
+  } catch (e) { if (!silent) fail(e); return false; }
+  finally { if (!silent) pdfOverlay(null); }
+}
+/* prepare the PDF in the background for the current options (debounced) */
+let PDF_PREP_T;
+function prepPdf(buildHTML, cls) {
+  clearTimeout(PDF_PREP_T);
+  PDF_PREP_T = setTimeout(async () => {
+    try { if (!(await foSupported()) && !printViaPdf()) return;   /* Safari browser prints directly — no need to pre-build */
+      const html = await buildHTML(); if (!html) return; const key = pdfHash(cls + html); if (PDF_CACHE.has(key) || PDF_JOBS.has(key)) return;
+      const gen = ++PDF_GEN, job = makePdf(html, cls, gen, true); PDF_JOBS.set(key, job);
+      job.then(b => { if (PDF_CACHE.size > 6) PDF_CACHE.delete(PDF_CACHE.keys().next().value); PDF_CACHE.set(key, b); }).catch(() => {}).finally(() => PDF_JOBS.delete(key));
+    } catch (e) {}
+  }, 700);
 }
 
 /* window.print() does nothing in the Android app and in an iPhone/iPad home-screen app → make a PDF and open the share sheet instead */

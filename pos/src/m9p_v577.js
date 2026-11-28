@@ -118,7 +118,7 @@ async function paperForms(form) {
   const prev = async () => { read(); const it = pick(), n = pfPages(it, o.form, o.extra).length;
     $('#pfn', m).textContent = `${PF_FORMS[o.form].t} · ${it.length} สินค้า · ${n} หน้า A4`;
     const v = $('#pfv', m); v.innerHTML = pfHTML(it, o).replace(/(<section class="pf-page">[\s\S]*?<\/section>)[\s\S]*/, '$1');
-    await drawPfBarcodes(v); };
+    await drawPfBarcodes(v); if (it.length) prepPdf(() => pfHTML(pick(), o), '.pf-page'); };
   const refresh = () => prev().catch(fail);
   $$('#pff [data-f]', m).forEach(b => b.onclick = () => { o.form = b.dataset.f; $$('#pff [data-f]', m).forEach(x => x.classList.toggle('on', x === b)); refresh(); });
   $$('#pfc [data-c]', m).forEach(b => b.onclick = () => { const c = b.dataset.c;
@@ -127,11 +127,11 @@ async function paperForms(form) {
   $('#pfx', m).onchange = $('#pfs', m).onchange = $('#pfr', m).onchange = refresh;
   const name = () => `${{ count: 'stock-count', sales: 'sales-sheet', wd: 'withdrawal-sheet' }[o.form]}-${new Date().toISOString().slice(0, 10)}`;
   const build = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าในหมวดที่เลือก', 'bad'); return null; }
-    const pr = $('#print'); pr.innerHTML = pfHTML(it, o); await drawPfBarcodes(pr); return it.length; };
-  const pdf = async () => { const n = await build(); if (!n) return;
-    if (await pagesToPdf('#print .pf-page', name() + '.pdf')) logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${n} สินค้า`, {}); };
+    const html = pfHTML(it, o), pr = $('#print'); pr.innerHTML = html; await drawPfBarcodes(pr); return { n: it.length, html }; };
+  const pdf = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าในหมวดที่เลือก', 'bad'); return; }
+    if (await pagesToPdf(pfHTML(it, o), '.pf-page', name() + '.pdf')) logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${it.length} สินค้า`, {}); };
   $('#pfpdf', m).onclick = pdf;
-  $('#pfgo', m).onclick = async () => { if (printViaPdf()) return pdf(); try { const n = await build(); if (!n) return; m.close(); setTimeout(() => window.print(), 150); logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${n} สินค้า`, {}); } catch (e) { fail(e); } };
+  $('#pfgo', m).onclick = async () => { if (printViaPdf()) return pdf(); try { const b = await build(); if (!b) return; m.close(); setTimeout(() => window.print(), 150); logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${b.n} สินค้า`, {}); } catch (e) { fail(e); } };
   refresh();
 }
 /* opened from the 🖨️ เอกสารพิมพ์ page (m9q) */

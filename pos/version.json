@@ -1,1 +1,1 @@
-{"version":"5.7.9","notes":"Fixed: 📥 รับสินค้าเข้า button text was invisible; printing works on iPhone/iPad home-screen app; checked on iPhone, Android, iPad, Mac, Windows, Firefox"}
+{"version":"5.8.0","notes":"⚡ PDF is now instant: prepared in the background, ~1–2 s instead of minutes; barcodes are sharp vector bars"}

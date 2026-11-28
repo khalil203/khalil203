@@ -86,17 +86,17 @@ async function barcodeBook() {
   const prev = async () => { read(); const it = pick(), { pages } = bookPages(it);
     $('#bkn', m).textContent = `${it.length} สินค้า · ${pages.length + (o.toc ? 1 : 0)} หน้า A4`;
     const v = $('#bkv', m); v.innerHTML = bookHTML(it.slice(0, 24), { ...o, toc: false }).replace(/(<section class="bk-page">[\s\S]*?<\/section>)[\s\S]*/, '$1');
-    await drawBookBarcodes(v); };
+    await drawBookBarcodes(v); if (it.length) prepPdf(() => bookHTML(pick(), o), '.bk-page'); };
   $$('#bkc [data-c]', m).forEach(b => b.onclick = () => { const c = b.dataset.c;
     o.cats = !c ? [] : o.cats.includes(c) ? o.cats.filter(x => x !== c) : [...o.cats, c];
     $$('#bkc [data-c]', m).forEach(x => x.classList.toggle('on', x.dataset.c ? o.cats.includes(x.dataset.c) : !o.cats.length)); prev().catch(fail); });
   $('#bkp', m).onchange = $('#bkt', m).onchange = () => prev().catch(fail);
   const build = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าที่มีบาร์โค้ดในหมวดที่เลือก', 'bad'); return null; }
-    const pr = $('#print'); pr.innerHTML = bookHTML(it, o); await drawBookBarcodes(pr); return it.length; };
-  const pdf = async () => { const n = await build(); if (!n) return;
-    if (await pagesToPdf('#print .bk-page', `barcode-book-${new Date().toISOString().slice(0, 10)}.pdf`)) logAct('labels_print', 'product', `สมุดบาร์โค้ด ${n} สินค้า`, {}); };
+    const html = bookHTML(it, o), pr = $('#print'); pr.innerHTML = html; await drawBookBarcodes(pr); return { n: it.length, html }; };
+  const pdf = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าที่มีบาร์โค้ดในหมวดที่เลือก', 'bad'); return; }
+    if (await pagesToPdf(bookHTML(it, o), '.bk-page', `barcode-book-${new Date().toISOString().slice(0, 10)}.pdf`)) logAct('labels_print', 'product', `สมุดบาร์โค้ด ${it.length} สินค้า`, {}); };
   $('#bkpdf', m).onclick = pdf;
-  $('#bkgo', m).onclick = async () => { if (printViaPdf()) return pdf(); try { const n = await build(); if (!n) return; m.close(); setTimeout(() => window.print(), 150); logAct('labels_print', 'product', `สมุดบาร์โค้ด ${n} สินค้า`, {}); } catch (e) { fail(e); } };
+  $('#bkgo', m).onclick = async () => { if (printViaPdf()) return pdf(); try { const b = await build(); if (!b) return; m.close(); setTimeout(() => window.print(), 150); logAct('labels_print', 'product', `สมุดบาร์โค้ด ${b.n} สินค้า`, {}); } catch (e) { fail(e); } };
   prev().catch(fail);
 }
 /* the 📒 button now lives on the 🖨️ เอกสารพิมพ์ page (m9q) */
