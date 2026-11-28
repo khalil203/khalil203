@@ -62,8 +62,8 @@ personalUse = function () {
       <button class="btn ok lg pu-save" id="pusave" ${lines.length ? '' : 'disabled'}>✔ ตัดออกจากสต็อก${lines.length ? ` · ${lines.length} รายการ (${qtyf(total())} ชิ้น)` : ''}</button>`;
     $$('[data-u]', f).forEach(b => b.onclick = () => { lines[+b.dataset.u].qty++; drawGrid(); drawFoot(); });
     $$('[data-d]', f).forEach(b => b.onclick = () => { const l = lines[+b.dataset.d]; l.qty--; if (l.qty <= 0) lines.splice(+b.dataset.d, 1); drawGrid(); drawFoot(); });
-    $$('[data-who]', f).forEach(b => b.onclick = async () => { if (b.dataset.who === '_other') { const n = (prompt('ชื่อผู้เบิก') || '').trim(); if (!n) return; if (!WHO.includes(n)) WHO.push(n); who = n; } else who = b.dataset.who; drawFoot(); });
-    $$('[data-why]', f).forEach(b => b.onclick = () => { if (b.dataset.why === '_other') { const n = (prompt('เหตุผล / หมายเหตุ', WHY.includes(why) ? '' : why) || '').trim(); why = n; } else why = why === b.dataset.why ? '' : b.dataset.why; drawFoot(); });
+    $$('[data-who]', f).forEach(b => b.onclick = async () => { if (b.dataset.who === '_other') { const n = ((await askText('ใครเบิก', 'ชื่อผู้เบิก')) || '').trim(); if (!n) return; if (!WHO.includes(n)) WHO.push(n); who = n; } else who = b.dataset.who; drawFoot(); });
+    $$('[data-why]', f).forEach(b => b.onclick = async () => { if (b.dataset.why === '_other') { const n = await askText('เหตุผล', 'เหตุผล / หมายเหตุ', WHY.includes(why) ? '' : why); if (n === null) return; why = n.trim(); } else why = why === b.dataset.why ? '' : b.dataset.why; drawFoot(); });
     $('#pusave', f).onclick = async () => {
       const btn = $('#pusave', f); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
       try { for (const l of lines) { await q(sb.rpc('stock_move', { p_shop: S.shop.id, p_product: l.p.id, p_kind: 'personal', p_qty: l.qty, p_cost: null, p_supplier: null, p_note: `ผู้เบิก: ${who}${why ? ' · ' + why : ''}` })); l.p.stock = num(l.p.stock) - l.qty; }

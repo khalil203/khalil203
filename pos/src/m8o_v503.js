@@ -19,7 +19,7 @@ stockQuick = async function (p, after) {
       if (k === 'label') { m.close(); printLabels([p]); }
       if (k === 'gen') save(nextBarcodes(1)[0]);
       if (k === 'scan') scanBarcode(code => save(String(code).trim()));
-      if (k === 'change') { const v = prompt('บาร์โค้ดใหม่ (เว้นว่างเพื่อยกเลิก)', p.barcode || ''); if (v && v.trim() && v.trim() !== p.barcode) save(v.trim()); }
+      if (k === 'change') askText('เปลี่ยนบาร์โค้ด', 'บาร์โค้ดใหม่', p.barcode || '').then(v => { if (v && v.trim() && v.trim() !== p.barcode) save(v.trim()); });
     });
   }
   return run;

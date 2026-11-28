@@ -147,8 +147,7 @@ VIEWS.products = pg => {
   if ($('#unitBtn')) $('#unitBtn').onclick = () => unitManager(() => go('products'));
   if (!canDo('promotions')) return;
   const g = $('#pmg', pg); if (!g) return;
-  const deco = () => $$('.pm .pm-acts', g).forEach(a => { if (!$('[data-act=promo]', a)) a.insertAdjacentHTML('afterbegin', '<button data-act="promo" title="ตั้งโปร ซื้อ X ราคา ฿">🏷️</button>'); });
-  new MutationObserver(deco).observe(g, { childList: true }); deco();
+  /* the 🏷️ promo button now lives in the product's tap sheet (cards keep only ➕ / ➖) */
   g.addEventListener('click', e => { const b = e.target.closest('[data-act=promo]'); if (!b) return; e.stopPropagation(); e.preventDefault();
     const p = S.products.find(x => x.id === b.closest('.pm').dataset.id); if (p) quickPromo(p, () => go('products')); }, true);
 };

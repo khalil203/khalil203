@@ -76,13 +76,13 @@ VIEWS.settings = pg => {
   _settings530(pg);
   const old = $('#scanTest', pg); if (old) old.closest('.fg')?.remove();
   const host = $('#stf')?.parentElement || pg;
-  host.insertAdjacentHTML('afterbegin', `<div class="card scan-card" id="scanCard"><h3 style="margin-top:0">🔫 เครื่องสแกนบาร์โค้ด</h3>
+  host.insertAdjacentHTML('beforeend', `<div class="card scan-card" id="scanCard"><details><summary><h3 style="margin:0;display:inline">🔫 เครื่องสแกนบาร์โค้ด</h3> <small class="muted">วิธีเชื่อมต่อ · ทดสอบ</small></summary>
     <ol class="scan-steps">
       <li>เปิดเครื่องสแกน แล้วจับคู่ใน <b>ตั้งค่า Bluetooth ของโทรศัพท์/แท็บเล็ต</b> (เครื่องจะขึ้นเป็นคีย์บอร์ด) — <b>ไม่ต้องเลือกอุปกรณ์ในแอป</b></li>
       <li>เครื่องสแกนต้องอยู่ในโหมด <b>HID / Keyboard</b> และส่ง <b>Enter</b> หลังรหัส (ค่าเริ่มต้นของเครื่องส่วนใหญ่)</li>
       <li>สแกนได้ทุกหน้า ไม่ต้องแตะช่องค้นหา: หน้าขาย = ใส่ตะกร้า · รับสินค้าเข้า = เพิ่มรายการ · สต๊อก = เปิดการ์ดสินค้า</li></ol>
     <div class="scan-live" id="scanLive" tabindex="0"><div class="sl-ic">📡</div><div><b>ทดสอบ: สแกนบาร์โค้ดได้เลยตอนนี้</b><div class="muted" id="scanRes">รอสแกน…</div></div></div>
-    <p class="muted" style="font-size:12px;margin:8px 0 0">ถ้าสแกนแล้วไม่มีอะไรขึ้นเลย: ปิด-เปิดเครื่องสแกน / ลบการจับคู่แล้วจับคู่ใหม่ / เช็กว่าแบตเตอรี่เครื่องสแกนไม่หมด · ถ้าตัวอักษรเพี้ยน ให้ตั้งภาษาคีย์บอร์ดเป็นอังกฤษ (EN)</p></div>`);
+    <p class="muted" style="font-size:12px;margin:8px 0 0">ถ้าสแกนแล้วไม่มีอะไรขึ้นเลย: ปิด-เปิดเครื่องสแกน / ลบการจับคู่แล้วจับคู่ใหม่ / เช็กว่าแบตเตอรี่เครื่องสแกนไม่หมด · ถ้าตัวอักษรเพี้ยน ให้ตั้งภาษาคีย์บอร์ดเป็นอังกฤษ (EN)</p></details></div>`);
   const onScan = e => { const r = $('#scanRes'); if (!r) return document.removeEventListener('pos-scan', onScan);
     const { code, hit } = e.detail; sfx(hit ? 'scan' : 'error');
     r.innerHTML = hit ? `<span class="chip ok">✓ เชื่อมต่อแล้ว</span> <code>${esc(code)}</code> → <b>${esc(hit.name)}</b> (คงเหลือ ${qtyf(hit.stock)})`

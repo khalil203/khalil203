@@ -1,5 +1,16 @@
 /* v5.6.4 — UI test fixes: close floating popovers when the page changes, and
    tell the user (instead of doing nothing) when a helper library can't load. */
+/* in-app replacement for the browser's prompt() box — looks right on phones and never blocks the app */
+function askText(title, label, def = '') {
+  return new Promise(res => {
+    const m = modal(title, `<label class="f" for="askIn">${esc(label)}</label><input class="in" id="askIn" value="${esc(def || '')}" autocomplete="off">`,
+      { foot: '<button class="btn" data-n>ยกเลิก</button><button class="btn p" data-y>ตกลง</button>' });
+    const i = $('#askIn', m), done = v => { m.close(); res(v); };
+    $('[data-n]', m).onclick = () => done(null); $('[data-y]', m).onclick = () => done(i.value);
+    i.onkeydown = e => { if (e.key === 'Enter') done(i.value); }; setTimeout(() => { i.focus(); i.select(); }, 60);
+    $('.x', m)?.addEventListener('click', () => res(null));
+  });
+}
 (function () {
   const _go = go;
   const PS = ['products', 'stock'];
@@ -26,6 +37,8 @@
     /* a category row that was just redrawn starts at the far left — bring the selected category back into view */
     document.querySelectorAll('.cs-cats,.bcs').forEach(row => { if (row.scrollLeft > 0) return; const on = row.querySelector('.on'); if (!on) return;
       const rr = row.getBoundingClientRect(), r = on.getBoundingClientRect(); if (rr.width && r.right > rr.right - 4) row.scrollLeft += r.left - rr.left - (rr.width - r.width) / 2; });
+    document.querySelectorAll('.fg > input:not([aria-label]):not([id=""]), .fg > select:not([aria-label])').forEach(el => { const l = el.parentElement.querySelector('label'); if (l && !el.labels?.length) el.setAttribute('aria-label', l.textContent.trim()); });
+    document.querySelectorAll('.swatch:not([aria-label])').forEach(b => b.setAttribute('aria-label', 'สี ' + (b.dataset.col || '')));
     const tabs = document.querySelector('#stk .tabs'), sw = document.querySelector('#svm [data-m="cards"]');
     if (tabs && sw && !sw.classList.contains('on') && !tabs.querySelector('.tocards')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'tocards'; b.textContent = '🖼️ รูปใหญ่'; b.onclick = () => { sw.click(); (document.querySelector('#pg') || document.body).scrollTo({ top: 0 }); }; tabs.prepend(b); } };
   new MutationObserver(() => { if (!tick) tick = setTimeout(tidy, 120); }).observe(document.body, { childList: true, subtree: true });

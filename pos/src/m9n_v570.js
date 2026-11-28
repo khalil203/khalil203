@@ -22,7 +22,7 @@ function psShell(pg) {
   const st = [['', '📦', 'สินค้าทั้งหมด', act.length, '']];
   if (inv) st.push(['low', '⚠️', 'ใกล้หมด', n('low'), 'warn'], ['out', '⛔', 'หมดสต็อก', n('out'), 'bad'], ['exp', '⌛', 'ใกล้หมดอายุ', n('exp'), 'warn']);
   if (inv && canDo('view_profit')) st.push([null, '💰', 'มูลค่าสต็อก (ทุน)', baht(tr.reduce((a, p) => a + Math.max(0, num(p.stock)) * num(p.cost), 0)), '']);
-  pg.innerHTML = `<div class="ustats">${st.map(([k, ic, l, v, c]) => `<button type="button" class="ustat ${c} ${k !== null && PSF.f === k ? 'on' : ''}" ${k === null ? 'disabled' : `data-us="${k}"`}><span>${ic}</span><small>${l}</small><b>${v}</b></button>`).join('')}</div><div id="psub"></div>`;
+  pg.innerHTML = '<div id="psub"></div>';   /* counts live in the filter chips; stock value on the count line */
   const r = _vProducts5($('#psub', pg));
   $$('[data-us]', pg).forEach(b => b.onclick = () => { PSF.f = b.dataset.us; $$('[data-us]', pg).forEach(x => x.classList.toggle('on', x === b)); $('#pf', pg)?.dispatchEvent(new Event('change')); });
   const ta = $('#tact'), add = $('#addBtn');

@@ -93,7 +93,7 @@ VIEWS.products = pg => {
   bar.insertAdjacentHTML('afterend', '<div class="pills" id="upills"></div>');
   pg.insertAdjacentHTML('beforeend', '<div class="bcs-wrap" id="pcats"></div><div class="pmgrid" id="pmg"></div>');
   const redraw = () => $('#pf', pg).dispatchEvent(new Event('change'));   // list mode and card mode both listen
-  const FL = [['', 'ทั้งหมด'], ['low', '⚠️ ใกล้หมด'], ['out', '⛔ หมด'], ['exp', '⌛ ใกล้หมดอายุ'], ['nopic', '🖼️ ไม่มีรูป'], ['nobc', '🏷️ ไม่มีบาร์โค้ด'], ['off', '🚫 ปิดขาย']];
+  const FL = [['', '📦 ทั้งหมด'], ['low', '⚠️ ใกล้หมด'], ['out', '⛔ หมด'], ['exp', '⌛ ใกล้หมดอายุ'], ['loss', '💸 ขายต่ำกว่าทุน'], ['nopic', '🖼️ ไม่มีรูป'], ['nobc', '🏷️ ไม่มีบาร์โค้ด'], ['off', '🚫 ปิดขาย']];
   const hint = pg.querySelector('p.muted');
   const draw = () => {
     const cards = PVIEW.mode === 'cards';
@@ -114,7 +114,7 @@ VIEWS.products = pg => {
         <div class="pm-img" style="${p.image_url ? `background-image:url('${esc(p.image_url)}')` : `background:linear-gradient(135deg,${esc(p.tile_color || catColor(p.category_id))},${esc(p.tile_color || catColor(p.category_id))}aa)`}">
           ${p.image_url ? '' : `<span>${esc([...p.name].slice(0, 2).join(''))}</span>`}
           ${p.favorite ? '<i class="pm-fav">★</i>' : ''}${pr || num(p.promo_price) > 0 ? `<i class="pm-promo">🏷️ ${esc(pr ? promoLabel(pr) : 'โปร ฿' + money(p.promo_price))}</i>` : ''}${p.active === false ? '<i class="pm-off">ปิดขาย</i>' : ''}
-          <div class="pm-acts">${canDo('manage_inventory') && p.track_stock ? '<button data-act="in" title="รับเข้า">➕</button><button data-act="out" title="เบิกออก">➖</button>' : ''}<button data-act="edit" title="แก้ไขสินค้า">✏️</button></div></div>
+          <div class="pm-acts">${canDo('manage_inventory') && p.track_stock ? '<button data-act="in" title="รับเข้า">➕</button><button data-act="out" title="เบิกออก">➖</button>' : ''}${canDo('manage_inventory') && p.track_stock ? '' : '<button data-act="edit" title="แก้ไขสินค้า">✏️</button>'}</div>${num(p.price) > 0 && num(p.cost) > num(p.price) ? '<i class="pm-loss" title="ราคาขายต่ำกว่าต้นทุน">💸 ต่ำกว่าทุน</i>' : ''}</div>
         <div class="pm-body"><b class="pm-name">${esc(p.name)}</b>
           <div class="pm-row"><span class="pm-price">${baht(num(p.promo_price) > 0 ? p.promo_price : p.price)}</span>${num(p.promo_price) > 0 ? `<s class="muted">${money(p.price)}</s>` : ''}<span class="sp"></span>${p.track_stock ? `<span class="chip ${st}">${qtyf(p.stock)} ${esc(p.unit)}</span>` : ''}</div>
           <div class="pm-meta">${p.barcode ? `<code>${esc(p.barcode)}</code>` : '<span class="chip warn">ไม่มีบาร์โค้ด</span>'}<span>${esc(catName(p.category_id))}</span></div></div></div>`; };
@@ -125,7 +125,8 @@ VIEWS.products = pg => {
     catSpy(pg, '#pcats', '#pmg', c);
     g.innerHTML = list.slice(0, 600).map(card).join('')
       + (list.length ? '' : '<div class="empty" style="grid-column:1/-1">ไม่พบสินค้า</div>');
-    $('#pcount', pg).textContent = `${list.length} รายการ${list.length > 600 ? ' (แสดง 600 แรก)' : ''}`;
+    const val = canDo('manage_inventory') && canDo('view_profit') ? ` · มูลค่าสต็อก (ทุน) ${baht(list.filter(p => p.track_stock).reduce((a, p) => a + Math.max(0, num(p.stock)) * num(p.cost), 0))}` : '';
+    $('#pcount', pg).textContent = `${list.length} รายการ${list.length > 600 ? ' (แสดง 600 แรก)' : ''}${val}`;
   };
   $('#pmg', pg).onclick = e => {
     if (e.target.closest('#pmAdd')) return productForm({ unit: 'ชิ้น', track_stock: true, active: true }, draw);

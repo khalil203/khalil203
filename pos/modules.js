@@ -1423,7 +1423,7 @@ const _goC = go;
 go = function (page) { _goC(page); $('.top')?.classList.toggle('posmode', S.page === 'pos'); };
 /* ================= Shop POS v4 — promotions engine, data center, barcodes, personal use,
    activity log, branding, receipt image, cashier upgrades, auto-update ================= */
-const APP_VERSION = '5.7.4';
+const APP_VERSION = '5.7.5';
 Object.assign(TH, { 'Data center': 'ศูนย์ข้อมูล', 'Barcodes': 'บาร์โค้ด', 'Branches': 'สาขา' });
 PAGES.splice(PAGES.findIndex(p => p.id === 'settings'), 0,
   { id: 'barcodes', ic: '🏷', name: 'Barcodes', roles: ['owner', 'manager', 'stock'] },
@@ -3115,7 +3115,7 @@ VIEWS.products = pg => {
   bar.insertAdjacentHTML('afterend', '<div class="pills" id="upills"></div>');
   pg.insertAdjacentHTML('beforeend', '<div class="bcs-wrap" id="pcats"></div><div class="pmgrid" id="pmg"></div>');
   const redraw = () => $('#pf', pg).dispatchEvent(new Event('change'));   // list mode and card mode both listen
-  const FL = [['', 'ทั้งหมด'], ['low', '⚠️ ใกล้หมด'], ['out', '⛔ หมด'], ['exp', '⌛ ใกล้หมดอายุ'], ['nopic', '🖼️ ไม่มีรูป'], ['nobc', '🏷️ ไม่มีบาร์โค้ด'], ['off', '🚫 ปิดขาย']];
+  const FL = [['', '📦 ทั้งหมด'], ['low', '⚠️ ใกล้หมด'], ['out', '⛔ หมด'], ['exp', '⌛ ใกล้หมดอายุ'], ['loss', '💸 ขายต่ำกว่าทุน'], ['nopic', '🖼️ ไม่มีรูป'], ['nobc', '🏷️ ไม่มีบาร์โค้ด'], ['off', '🚫 ปิดขาย']];
   const hint = pg.querySelector('p.muted');
   const draw = () => {
     const cards = PVIEW.mode === 'cards';
@@ -3136,7 +3136,7 @@ VIEWS.products = pg => {
         <div class="pm-img" style="${p.image_url ? `background-image:url('${esc(p.image_url)}')` : `background:linear-gradient(135deg,${esc(p.tile_color || catColor(p.category_id))},${esc(p.tile_color || catColor(p.category_id))}aa)`}">
           ${p.image_url ? '' : `<span>${esc([...p.name].slice(0, 2).join(''))}</span>`}
           ${p.favorite ? '<i class="pm-fav">★</i>' : ''}${pr || num(p.promo_price) > 0 ? `<i class="pm-promo">🏷️ ${esc(pr ? promoLabel(pr) : 'โปร ฿' + money(p.promo_price))}</i>` : ''}${p.active === false ? '<i class="pm-off">ปิดขาย</i>' : ''}
-          <div class="pm-acts">${canDo('manage_inventory') && p.track_stock ? '<button data-act="in" title="รับเข้า">➕</button><button data-act="out" title="เบิกออก">➖</button>' : ''}<button data-act="edit" title="แก้ไขสินค้า">✏️</button></div></div>
+          <div class="pm-acts">${canDo('manage_inventory') && p.track_stock ? '<button data-act="in" title="รับเข้า">➕</button><button data-act="out" title="เบิกออก">➖</button>' : ''}${canDo('manage_inventory') && p.track_stock ? '' : '<button data-act="edit" title="แก้ไขสินค้า">✏️</button>'}</div>${num(p.price) > 0 && num(p.cost) > num(p.price) ? '<i class="pm-loss" title="ราคาขายต่ำกว่าต้นทุน">💸 ต่ำกว่าทุน</i>' : ''}</div>
         <div class="pm-body"><b class="pm-name">${esc(p.name)}</b>
           <div class="pm-row"><span class="pm-price">${baht(num(p.promo_price) > 0 ? p.promo_price : p.price)}</span>${num(p.promo_price) > 0 ? `<s class="muted">${money(p.price)}</s>` : ''}<span class="sp"></span>${p.track_stock ? `<span class="chip ${st}">${qtyf(p.stock)} ${esc(p.unit)}</span>` : ''}</div>
           <div class="pm-meta">${p.barcode ? `<code>${esc(p.barcode)}</code>` : '<span class="chip warn">ไม่มีบาร์โค้ด</span>'}<span>${esc(catName(p.category_id))}</span></div></div></div>`; };
@@ -3147,7 +3147,8 @@ VIEWS.products = pg => {
     catSpy(pg, '#pcats', '#pmg', c);
     g.innerHTML = list.slice(0, 600).map(card).join('')
       + (list.length ? '' : '<div class="empty" style="grid-column:1/-1">ไม่พบสินค้า</div>');
-    $('#pcount', pg).textContent = `${list.length} รายการ${list.length > 600 ? ' (แสดง 600 แรก)' : ''}`;
+    const val = canDo('manage_inventory') && canDo('view_profit') ? ` · มูลค่าสต็อก (ทุน) ${baht(list.filter(p => p.track_stock).reduce((a, p) => a + Math.max(0, num(p.stock)) * num(p.cost), 0))}` : '';
+    $('#pcount', pg).textContent = `${list.length} รายการ${list.length > 600 ? ' (แสดง 600 แรก)' : ''}${val}`;
   };
   $('#pmg', pg).onclick = e => {
     if (e.target.closest('#pmAdd')) return productForm({ unit: 'ชิ้น', track_stock: true, active: true }, draw);
@@ -3562,12 +3563,13 @@ async function stockQuick(p, after) {
     ${can ? `<div class="sq-acts">
       <button data-k="in" class="ok"><span>➕</span>รับเข้า</button><button data-k="out"><span>➖</span>เบิกออก</button><button data-k="adjust"><span>⚖️</span>ตรวจนับ</button>
       <button data-k="damaged"><span>💔</span>ชำรุด</button><button data-k="expired"><span>⌛</span>หมดอายุ</button>${ed ? '<button data-e="edit"><span>✏️</span>แก้ไขสินค้า</button>' : ''}
-      <button data-e="label"><span>🏷️</span>พิมพ์ฉลาก</button>${ed ? '<button data-e="pic"><span>📷</span>เปลี่ยนรูป</button>' : ''}</div>` : '<p class="muted">ไม่มีสิทธิ์ปรับสต็อก</p>'}
+      <button data-e="label"><span>🏷️</span>พิมพ์ฉลาก</button>${canDo('promotions') ? '<button data-e="promo"><span>🔥</span>ตั้งโปรโมชั่น</button>' : ''}${ed ? '<button data-e="pic"><span>📷</span>เปลี่ยนรูป</button>' : ''}</div>` : '<p class="muted">ไม่มีสิทธิ์ปรับสต็อก</p>'}
     <div class="sq-hist"><b>ความเคลื่อนไหวล่าสุด</b><div id="sqh" class="muted">กำลังโหลด…</div></div>`);
   $$('[data-k]', m).forEach(b => b.onclick = () => { m.close(); stockForm(p, b.dataset.k, () => { after?.(); stockQuick(p, after); }); });
   $$('[data-e]', m).forEach(b => b.onclick = () => { const e = b.dataset.e; m.close();
     if (e === 'edit') productForm(p, () => { after?.(); stockQuick(p, after); });
     if (e === 'label') printLabels([p]);
+    if (e === 'promo') quickPromo(p, () => after?.());
     if (e === 'pic') pictureMenu(p, () => { after?.(); stockQuick(p, after); }); });
   try { const mv = await productMoves(p);
     const el = $('#sqh', m); if (el) el.innerHTML = mv.length ? `<table class="rtable">${mv.map(r => `<tr><td>${dt(r.created_at)}</td><td>${(MOVE[r.kind] || ['', r.kind]).join(' ')}</td>
@@ -4237,8 +4239,7 @@ VIEWS.products = pg => {
   if ($('#unitBtn')) $('#unitBtn').onclick = () => unitManager(() => go('products'));
   if (!canDo('promotions')) return;
   const g = $('#pmg', pg); if (!g) return;
-  const deco = () => $$('.pm .pm-acts', g).forEach(a => { if (!$('[data-act=promo]', a)) a.insertAdjacentHTML('afterbegin', '<button data-act="promo" title="ตั้งโปร ซื้อ X ราคา ฿">🏷️</button>'); });
-  new MutationObserver(deco).observe(g, { childList: true }); deco();
+  /* the 🏷️ promo button now lives in the product's tap sheet (cards keep only ➕ / ➖) */
   g.addEventListener('click', e => { const b = e.target.closest('[data-act=promo]'); if (!b) return; e.stopPropagation(); e.preventDefault();
     const p = S.products.find(x => x.id === b.closest('.pm').dataset.id); if (p) quickPromo(p, () => go('products')); }, true);
 };
@@ -4851,7 +4852,7 @@ stockQuick = async function (p, after) {
       if (k === 'label') { m.close(); printLabels([p]); }
       if (k === 'gen') save(nextBarcodes(1)[0]);
       if (k === 'scan') scanBarcode(code => save(String(code).trim()));
-      if (k === 'change') { const v = prompt('บาร์โค้ดใหม่ (เว้นว่างเพื่อยกเลิก)', p.barcode || ''); if (v && v.trim() && v.trim() !== p.barcode) save(v.trim()); }
+      if (k === 'change') askText('เปลี่ยนบาร์โค้ด', 'บาร์โค้ดใหม่', p.barcode || '').then(v => { if (v && v.trim() && v.trim() !== p.barcode) save(v.trim()); });
     });
   }
   return run;
@@ -5895,13 +5896,13 @@ VIEWS.settings = pg => {
   _settings530(pg);
   const old = $('#scanTest', pg); if (old) old.closest('.fg')?.remove();
   const host = $('#stf')?.parentElement || pg;
-  host.insertAdjacentHTML('afterbegin', `<div class="card scan-card" id="scanCard"><h3 style="margin-top:0">🔫 เครื่องสแกนบาร์โค้ด</h3>
+  host.insertAdjacentHTML('beforeend', `<div class="card scan-card" id="scanCard"><details><summary><h3 style="margin:0;display:inline">🔫 เครื่องสแกนบาร์โค้ด</h3> <small class="muted">วิธีเชื่อมต่อ · ทดสอบ</small></summary>
     <ol class="scan-steps">
       <li>เปิดเครื่องสแกน แล้วจับคู่ใน <b>ตั้งค่า Bluetooth ของโทรศัพท์/แท็บเล็ต</b> (เครื่องจะขึ้นเป็นคีย์บอร์ด) — <b>ไม่ต้องเลือกอุปกรณ์ในแอป</b></li>
       <li>เครื่องสแกนต้องอยู่ในโหมด <b>HID / Keyboard</b> และส่ง <b>Enter</b> หลังรหัส (ค่าเริ่มต้นของเครื่องส่วนใหญ่)</li>
       <li>สแกนได้ทุกหน้า ไม่ต้องแตะช่องค้นหา: หน้าขาย = ใส่ตะกร้า · รับสินค้าเข้า = เพิ่มรายการ · สต๊อก = เปิดการ์ดสินค้า</li></ol>
     <div class="scan-live" id="scanLive" tabindex="0"><div class="sl-ic">📡</div><div><b>ทดสอบ: สแกนบาร์โค้ดได้เลยตอนนี้</b><div class="muted" id="scanRes">รอสแกน…</div></div></div>
-    <p class="muted" style="font-size:12px;margin:8px 0 0">ถ้าสแกนแล้วไม่มีอะไรขึ้นเลย: ปิด-เปิดเครื่องสแกน / ลบการจับคู่แล้วจับคู่ใหม่ / เช็กว่าแบตเตอรี่เครื่องสแกนไม่หมด · ถ้าตัวอักษรเพี้ยน ให้ตั้งภาษาคีย์บอร์ดเป็นอังกฤษ (EN)</p></div>`);
+    <p class="muted" style="font-size:12px;margin:8px 0 0">ถ้าสแกนแล้วไม่มีอะไรขึ้นเลย: ปิด-เปิดเครื่องสแกน / ลบการจับคู่แล้วจับคู่ใหม่ / เช็กว่าแบตเตอรี่เครื่องสแกนไม่หมด · ถ้าตัวอักษรเพี้ยน ให้ตั้งภาษาคีย์บอร์ดเป็นอังกฤษ (EN)</p></details></div>`);
   const onScan = e => { const r = $('#scanRes'); if (!r) return document.removeEventListener('pos-scan', onScan);
     const { code, hit } = e.detail; sfx(hit ? 'scan' : 'error');
     r.innerHTML = hit ? `<span class="chip ok">✓ เชื่อมต่อแล้ว</span> <code>${esc(code)}</code> → <b>${esc(hit.name)}</b> (คงเหลือ ${qtyf(hit.stock)})`
@@ -6202,8 +6203,8 @@ personalUse = function () {
       <button class="btn ok lg pu-save" id="pusave" ${lines.length ? '' : 'disabled'}>✔ ตัดออกจากสต็อก${lines.length ? ` · ${lines.length} รายการ (${qtyf(total())} ชิ้น)` : ''}</button>`;
     $$('[data-u]', f).forEach(b => b.onclick = () => { lines[+b.dataset.u].qty++; drawGrid(); drawFoot(); });
     $$('[data-d]', f).forEach(b => b.onclick = () => { const l = lines[+b.dataset.d]; l.qty--; if (l.qty <= 0) lines.splice(+b.dataset.d, 1); drawGrid(); drawFoot(); });
-    $$('[data-who]', f).forEach(b => b.onclick = async () => { if (b.dataset.who === '_other') { const n = (prompt('ชื่อผู้เบิก') || '').trim(); if (!n) return; if (!WHO.includes(n)) WHO.push(n); who = n; } else who = b.dataset.who; drawFoot(); });
-    $$('[data-why]', f).forEach(b => b.onclick = () => { if (b.dataset.why === '_other') { const n = (prompt('เหตุผล / หมายเหตุ', WHY.includes(why) ? '' : why) || '').trim(); why = n; } else why = why === b.dataset.why ? '' : b.dataset.why; drawFoot(); });
+    $$('[data-who]', f).forEach(b => b.onclick = async () => { if (b.dataset.who === '_other') { const n = ((await askText('ใครเบิก', 'ชื่อผู้เบิก')) || '').trim(); if (!n) return; if (!WHO.includes(n)) WHO.push(n); who = n; } else who = b.dataset.who; drawFoot(); });
+    $$('[data-why]', f).forEach(b => b.onclick = async () => { if (b.dataset.why === '_other') { const n = await askText('เหตุผล', 'เหตุผล / หมายเหตุ', WHY.includes(why) ? '' : why); if (n === null) return; why = n.trim(); } else why = why === b.dataset.why ? '' : b.dataset.why; drawFoot(); });
     $('#pusave', f).onclick = async () => {
       const btn = $('#pusave', f); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
       try { for (const l of lines) { await q(sb.rpc('stock_move', { p_shop: S.shop.id, p_product: l.p.id, p_kind: 'personal', p_qty: l.qty, p_cost: null, p_supplier: null, p_note: `ผู้เบิก: ${who}${why ? ' · ' + why : ''}` })); l.p.stock = num(l.p.stock) - l.qty; }
@@ -6373,6 +6374,17 @@ function pmSections(list, cols, px, cardFn, grouped) {
 })();
 /* v5.6.4 — UI test fixes: close floating popovers when the page changes, and
    tell the user (instead of doing nothing) when a helper library can't load. */
+/* in-app replacement for the browser's prompt() box — looks right on phones and never blocks the app */
+function askText(title, label, def = '') {
+  return new Promise(res => {
+    const m = modal(title, `<label class="f" for="askIn">${esc(label)}</label><input class="in" id="askIn" value="${esc(def || '')}" autocomplete="off">`,
+      { foot: '<button class="btn" data-n>ยกเลิก</button><button class="btn p" data-y>ตกลง</button>' });
+    const i = $('#askIn', m), done = v => { m.close(); res(v); };
+    $('[data-n]', m).onclick = () => done(null); $('[data-y]', m).onclick = () => done(i.value);
+    i.onkeydown = e => { if (e.key === 'Enter') done(i.value); }; setTimeout(() => { i.focus(); i.select(); }, 60);
+    $('.x', m)?.addEventListener('click', () => res(null));
+  });
+}
 (function () {
   const _go = go;
   const PS = ['products', 'stock'];
@@ -6399,6 +6411,8 @@ function pmSections(list, cols, px, cardFn, grouped) {
     /* a category row that was just redrawn starts at the far left — bring the selected category back into view */
     document.querySelectorAll('.cs-cats,.bcs').forEach(row => { if (row.scrollLeft > 0) return; const on = row.querySelector('.on'); if (!on) return;
       const rr = row.getBoundingClientRect(), r = on.getBoundingClientRect(); if (rr.width && r.right > rr.right - 4) row.scrollLeft += r.left - rr.left - (rr.width - r.width) / 2; });
+    document.querySelectorAll('.fg > input:not([aria-label]):not([id=""]), .fg > select:not([aria-label])').forEach(el => { const l = el.parentElement.querySelector('label'); if (l && !el.labels?.length) el.setAttribute('aria-label', l.textContent.trim()); });
+    document.querySelectorAll('.swatch:not([aria-label])').forEach(b => b.setAttribute('aria-label', 'สี ' + (b.dataset.col || '')));
     const tabs = document.querySelector('#stk .tabs'), sw = document.querySelector('#svm [data-m="cards"]');
     if (tabs && sw && !sw.classList.contains('on') && !tabs.querySelector('.tocards')) { const b = document.createElement('button'); b.type = 'button'; b.className = 'tocards'; b.textContent = '🖼️ รูปใหญ่'; b.onclick = () => { sw.click(); (document.querySelector('#pg') || document.body).scrollTo({ top: 0 }); }; tabs.prepend(b); } };
   new MutationObserver(() => { if (!tick) tick = setTimeout(tidy, 120); }).observe(document.body, { childList: true, subtree: true });
@@ -6433,7 +6447,7 @@ function psShell(pg) {
   const st = [['', '📦', 'สินค้าทั้งหมด', act.length, '']];
   if (inv) st.push(['low', '⚠️', 'ใกล้หมด', n('low'), 'warn'], ['out', '⛔', 'หมดสต็อก', n('out'), 'bad'], ['exp', '⌛', 'ใกล้หมดอายุ', n('exp'), 'warn']);
   if (inv && canDo('view_profit')) st.push([null, '💰', 'มูลค่าสต็อก (ทุน)', baht(tr.reduce((a, p) => a + Math.max(0, num(p.stock)) * num(p.cost), 0)), '']);
-  pg.innerHTML = `<div class="ustats">${st.map(([k, ic, l, v, c]) => `<button type="button" class="ustat ${c} ${k !== null && PSF.f === k ? 'on' : ''}" ${k === null ? 'disabled' : `data-us="${k}"`}><span>${ic}</span><small>${l}</small><b>${v}</b></button>`).join('')}</div><div id="psub"></div>`;
+  pg.innerHTML = '<div id="psub"></div>';   /* counts live in the filter chips; stock value on the count line */
   const r = _vProducts5($('#psub', pg));
   $$('[data-us]', pg).forEach(b => b.onclick = () => { PSF.f = b.dataset.us; $$('[data-us]', pg).forEach(x => x.classList.toggle('on', x === b)); $('#pf', pg)?.dispatchEvent(new Event('change')); });
   const ta = $('#tact'), add = $('#addBtn');

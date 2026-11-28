@@ -1,6 +1,6 @@
 /* Shop POS — free, open POS + stock web app.  Data: Supabase.  Hosting: GitHub Pages. */
 'use strict';
-const VERSION = '5.7.4';
+const VERSION = '5.7.5';
 const sb = supabase.createClient(window.POS_CONFIG.url, window.POS_CONFIG.key, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } });
 
 /* ================= i18n ================= */
@@ -1145,7 +1145,7 @@ function psCid(p) { return p && p.category_id && S.categories.some(c => c.id ===
 function psCatOK(p, c) { return !c || (c === '_none' ? !psCid(p) : p.category_id === c); }
 function psStatusOK(p, f) { const t = p.track_stock;
   return !f ? true : f === 'low' ? t && p.stock > 0 && p.stock <= p.low_stock : f === 'out' ? t && p.stock <= 0 : f === 'exp' ? !!p.expiry_date && new Date(p.expiry_date) - Date.now() < 30 * 864e5
-    : f === 'nopic' ? !p.image_url : f === 'nobc' ? !p.barcode : f === 'off' ? p.active === false : true; }
+    : f === 'loss' ? num(p.price) > 0 && num(p.cost) > num(p.price) : f === 'nopic' ? !p.image_url : f === 'nobc' ? !p.barcode : f === 'off' ? p.active === false : true; }
 VIEWS.products = pg => {
   const th = LANG === 'th';
   $('#tact').innerHTML = `<button class="btn p" id="addBtn">+ ${t('Add product')}</button><button class="btn" id="autoPic">🪄 ${th ? 'ใส่รูปอัตโนมัติ' : 'Auto pictures'}</button><button class="btn" id="catBtn">🗂 ${t('Categories')}</button><button class="btn" id="impBtn">⬆ ${t('Import CSV')}</button><button class="btn" id="expBtn">⬇ ${t('Export CSV')}</button>`;

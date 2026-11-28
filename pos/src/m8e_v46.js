@@ -13,12 +13,13 @@ async function stockQuick(p, after) {
     ${can ? `<div class="sq-acts">
       <button data-k="in" class="ok"><span>➕</span>รับเข้า</button><button data-k="out"><span>➖</span>เบิกออก</button><button data-k="adjust"><span>⚖️</span>ตรวจนับ</button>
       <button data-k="damaged"><span>💔</span>ชำรุด</button><button data-k="expired"><span>⌛</span>หมดอายุ</button>${ed ? '<button data-e="edit"><span>✏️</span>แก้ไขสินค้า</button>' : ''}
-      <button data-e="label"><span>🏷️</span>พิมพ์ฉลาก</button>${ed ? '<button data-e="pic"><span>📷</span>เปลี่ยนรูป</button>' : ''}</div>` : '<p class="muted">ไม่มีสิทธิ์ปรับสต็อก</p>'}
+      <button data-e="label"><span>🏷️</span>พิมพ์ฉลาก</button>${canDo('promotions') ? '<button data-e="promo"><span>🔥</span>ตั้งโปรโมชั่น</button>' : ''}${ed ? '<button data-e="pic"><span>📷</span>เปลี่ยนรูป</button>' : ''}</div>` : '<p class="muted">ไม่มีสิทธิ์ปรับสต็อก</p>'}
     <div class="sq-hist"><b>ความเคลื่อนไหวล่าสุด</b><div id="sqh" class="muted">กำลังโหลด…</div></div>`);
   $$('[data-k]', m).forEach(b => b.onclick = () => { m.close(); stockForm(p, b.dataset.k, () => { after?.(); stockQuick(p, after); }); });
   $$('[data-e]', m).forEach(b => b.onclick = () => { const e = b.dataset.e; m.close();
     if (e === 'edit') productForm(p, () => { after?.(); stockQuick(p, after); });
     if (e === 'label') printLabels([p]);
+    if (e === 'promo') quickPromo(p, () => after?.());
     if (e === 'pic') pictureMenu(p, () => { after?.(); stockQuick(p, after); }); });
   try { const mv = await productMoves(p);
     const el = $('#sqh', m); if (el) el.innerHTML = mv.length ? `<table class="rtable">${mv.map(r => `<tr><td>${dt(r.created_at)}</td><td>${(MOVE[r.kind] || ['', r.kind]).join(' ')}</td>
