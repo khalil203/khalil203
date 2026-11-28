@@ -2,7 +2,7 @@
    name, price and a scannable barcode. Built from live data, so new products
    and price changes are in it the next time you print. */
 const BOOK = { RH: 30, HH: 12, GAP: 2.4, AVAIL: 268, COLS: 3 };   // mm
-function bookPages(items) {
+function bookPages(items, newPg = true) {
   const ord = catOrder(), groups = new Map();
   items.forEach(p => { const k = psCid(p) || '_none'; (groups.get(k) || groups.set(k, []).get(k)).push(p); });
   const keys = [...groups.keys()].sort((a, b) => (a === '_none' ? 1e6 : ord[a] ?? 1e5) - (b === '_none' ? 1e6 : ord[b] ?? 1e5));
@@ -15,11 +15,11 @@ function bookPages(items) {
   keys.forEach(k => {
     const c = S.categories.find(x => x.id === k), list = groups.get(k).sort((a, b) => a.name.localeCompare(b.name, 'th'));
     const head = { name: c ? c.name : 'ไม่มีหมวด', icon: c?.icon || '', color: c ? (c.color || catColor(c.id)) : '#64748b', count: list.length };
-    if (!fits(BOOK.HH + BOOK.GAP + BOOK.RH)) newPage();
+    if (pg.rows.length && (newPg || !fits(BOOK.HH + BOOK.GAP + BOOK.RH))) newPage();   /* every category starts on its own page */
     add({ head }, BOOK.HH); cats.push({ ...head, page: pages.length });
-    for (let i = 0; i < list.length; i += BOOK.COLS) { if (!fits(BOOK.RH)) newPage(); add({ items: list.slice(i, i + BOOK.COLS), color: head.color, cat: head.name }, BOOK.RH); }
+    for (let i = 0; i < list.length; i += BOOK.COLS) { if (!fits(BOOK.RH)) { newPage(); add({ head: { ...head, cont: true } }, BOOK.HH); } add({ items: list.slice(i, i + BOOK.COLS), color: head.color, cat: head.name }, BOOK.RH); }
   });
-  pages.forEach((p, i) => { const first = p.rows[0]; p.title = [...(first.head ? [] : [first.cat + ' (ต่อ)']), ...p.rows.filter(r => r.head).map(r => r.head.name)]; });
+  pages.forEach((p, i) => { const first = p.rows[0]; p.title = [...(first.head ? [] : [first.cat + ' (ต่อ)']), ...p.rows.filter(r => r.head).map(r => r.head.name + (r.head.cont ? ' (ต่อ)' : ''))]; });
   return { pages, cats };
 }
 const BOOK_CSS = `
@@ -49,7 +49,7 @@ function bookBarcodeType(c) {
   return (10 - s % 10) % 10 === +c[n] ? (c.length === 13 ? 'EAN13' : 'EAN8') : 'CODE128';
 }
 function bookHTML(items, o) {
-  const { pages, cats } = bookPages(items), off = o.toc ? 1 : 0, total = pages.length + off;
+  const { pages, cats } = bookPages(items, o.newPage !== false), off = o.toc ? 1 : 0, total = pages.length + off;
   const date = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
   const hd = (title, n) => `<div class="bk-hd"><span class="sh">${esc(S.shop.name)}</span><span class="bk">สมุดบาร์โค้ดสินค้า<br>ราคา ณ ${esc(date)}</span><span class="ct">${esc(title)}</span><span class="pn">${n}/${total}</span></div>`;
   const card = (p, color) => { const pr = lblPrices(p, o.price), now = pr.now, was = pr.old;
@@ -59,7 +59,7 @@ function bookHTML(items, o) {
   const toc = o.toc ? `<section class="bk-page bk-toc">${hd('สารบัญ', 1)}<h2>สารบัญหมวดหมู่</h2><p>${items.length} รายการ · ${cats.length} หมวด · พิมพ์ ${esc(date)}</p>
     ${cats.map(c => `<div class="tr" style="--cc:${esc(c.color)}"><i></i><b>${esc((c.icon ? c.icon + ' ' : '') + c.name)}</b><small>${c.count} รายการ</small><em>หน้า ${c.page + off}</em></div>`).join('')}</section>` : '';
   return `<style>${BOOK_CSS}</style>${toc}${pages.map((p, i) => `<section class="bk-page">${hd(p.title.join(' · '), i + 1 + off)}<div class="bk-gr">${p.rows.map(r => r.head
-    ? `<div class="bk-rw h"><div class="bk-ch" style="--cc:${esc(r.head.color)}"><b>${esc((r.head.icon ? r.head.icon + ' ' : '') + r.head.name)}</b><span>${r.head.count} รายการ</span></div></div>`
+    ? `<div class="bk-rw h"><div class="bk-ch" style="--cc:${esc(r.head.color)}"><b>${esc((r.head.icon ? r.head.icon + ' ' : '') + r.head.name)}</b><span>${r.head.cont ? 'ต่อ' : r.head.count + ' รายการ'}</span></div></div>`
     : `<div class="bk-rw">${r.items.map(p => card(p, r.color)).join('')}</div>`).join('')}</div></section>`).join('')}`;
 }
 async function drawBookBarcodes(root) {
@@ -70,7 +70,7 @@ async function drawBookBarcodes(root) {
     s.setAttribute('preserveAspectRatio', 'none'); });
 }
 async function barcodeBook() {
-  const o = Object.assign({ cats: [], price: 'auto', toc: true }, JSON.parse(localStorage.getItem('pos_book_opt') || '{}'));
+  const o = Object.assign({ cats: [], price: 'auto', toc: true, newPage: true }, JSON.parse(localStorage.getItem('pos_book_opt') || '{}'));
   const all = () => S.products.filter(p => p.active !== false && p.barcode);
   const cats = [...S.categories].sort((a, b) => catOrder()[a.id] - catOrder()[b.id]).filter(c => all().some(p => p.category_id === c.id));
   const pick = () => all().filter(p => !o.cats.length || o.cats.includes(psCid(p) || '_none'));
@@ -79,18 +79,19 @@ async function barcodeBook() {
     <div class="fg"><label class="f">หมวดหมู่ที่จะพิมพ์</label><div class="pills" id="bkc"><button type="button" data-c="" class="${o.cats.length ? '' : 'on'}">ทั้งหมด</button>${cats.map(c => `<button type="button" data-c="${c.id}" class="${o.cats.includes(c.id) ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div></div>
     <div class="grid2"><div class="fg"><label class="f" for="bkp">ราคาที่แสดง</label><select class="in" id="bkp">${Object.entries(LBL_PRICE).map(([k, l]) => `<option value="${k}" ${o.price === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <label class="row" style="align-self:end;padding-bottom:10px"><input type="checkbox" id="bkt" ${o.toc ? 'checked' : ''}> หน้าสารบัญหมวดหมู่</label></div>
+    <label class="row" style="margin:-4px 0 10px"><input type="checkbox" id="bknp" ${o.newPage !== false ? 'checked' : ''}> เริ่มหน้าใหม่ทุกหมวดหมู่ (ไม่ปนกับหมวดก่อนหน้า)</label>
     <div class="muted" id="bkn" style="margin:6px 0"></div><div class="bkprev" id="bkv"></div>
     <p class="muted" style="font-size:12px">พิมพ์ขนาดจริง 100% (ไม่ใช่ “พอดีหน้า”) เพื่อให้สแกนบาร์โค้ดได้</p>`,
     { wide: true, foot: '<button class="btn" id="bkpdf">⬇ ดาวน์โหลด PDF</button><button class="btn p" id="bkgo">🖨️ พิมพ์</button>' });
-  const read = () => { o.price = $('#bkp', m).value; o.toc = $('#bkt', m).checked; localStorage.setItem('pos_book_opt', JSON.stringify(o)); };
-  const prev = async () => { read(); const it = pick(), { pages } = bookPages(it);
+  const read = () => { o.price = $('#bkp', m).value; o.toc = $('#bkt', m).checked; o.newPage = $('#bknp', m).checked; localStorage.setItem('pos_book_opt', JSON.stringify(o)); };
+  const prev = async () => { read(); const it = pick(), { pages } = bookPages(it, o.newPage !== false);
     $('#bkn', m).textContent = `${it.length} สินค้า · ${pages.length + (o.toc ? 1 : 0)} หน้า A4`;
     const v = $('#bkv', m); v.innerHTML = bookHTML(it.slice(0, 24), { ...o, toc: false }).replace(/(<section class="bk-page">[\s\S]*?<\/section>)[\s\S]*/, '$1');
     await drawBookBarcodes(v); if (it.length) prepPdf(() => bookHTML(pick(), o), '.bk-page'); };
   $$('#bkc [data-c]', m).forEach(b => b.onclick = () => { const c = b.dataset.c;
     o.cats = !c ? [] : o.cats.includes(c) ? o.cats.filter(x => x !== c) : [...o.cats, c];
     $$('#bkc [data-c]', m).forEach(x => x.classList.toggle('on', x.dataset.c ? o.cats.includes(x.dataset.c) : !o.cats.length)); prev().catch(fail); });
-  $('#bkp', m).onchange = $('#bkt', m).onchange = () => prev().catch(fail);
+  $('#bkp', m).onchange = $('#bkt', m).onchange = $('#bknp', m).onchange = () => prev().catch(fail);
   const build = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าที่มีบาร์โค้ดในหมวดที่เลือก', 'bad'); return null; }
     const html = bookHTML(it, o), pr = $('#print'); pr.innerHTML = html; await drawBookBarcodes(pr); return { n: it.length, html }; };
   const pdf = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าที่มีบาร์โค้ดในหมวดที่เลือก', 'bad'); return; }

@@ -1423,7 +1423,7 @@ const _goC = go;
 go = function (page) { _goC(page); $('.top')?.classList.toggle('posmode', S.page === 'pos'); };
 /* ================= Shop POS v4 — promotions engine, data center, barcodes, personal use,
    activity log, branding, receipt image, cashier upgrades, auto-update ================= */
-const APP_VERSION = '5.8.0';
+const APP_VERSION = '5.8.1';
 Object.assign(TH, { 'Data center': 'ศูนย์ข้อมูล', 'Barcodes': 'บาร์โค้ด', 'Branches': 'สาขา' });
 PAGES.splice(PAGES.findIndex(p => p.id === 'settings'), 0,
   { id: 'barcodes', ic: '🏷', name: 'Barcodes', roles: ['owner', 'manager', 'stock'] },
@@ -6469,7 +6469,7 @@ GROUP_ON = true; try { localStorage.setItem('pos_grid_group', '1'); } catch (e) 
    name, price and a scannable barcode. Built from live data, so new products
    and price changes are in it the next time you print. */
 const BOOK = { RH: 30, HH: 12, GAP: 2.4, AVAIL: 268, COLS: 3 };   // mm
-function bookPages(items) {
+function bookPages(items, newPg = true) {
   const ord = catOrder(), groups = new Map();
   items.forEach(p => { const k = psCid(p) || '_none'; (groups.get(k) || groups.set(k, []).get(k)).push(p); });
   const keys = [...groups.keys()].sort((a, b) => (a === '_none' ? 1e6 : ord[a] ?? 1e5) - (b === '_none' ? 1e6 : ord[b] ?? 1e5));
@@ -6482,11 +6482,11 @@ function bookPages(items) {
   keys.forEach(k => {
     const c = S.categories.find(x => x.id === k), list = groups.get(k).sort((a, b) => a.name.localeCompare(b.name, 'th'));
     const head = { name: c ? c.name : 'ไม่มีหมวด', icon: c?.icon || '', color: c ? (c.color || catColor(c.id)) : '#64748b', count: list.length };
-    if (!fits(BOOK.HH + BOOK.GAP + BOOK.RH)) newPage();
+    if (pg.rows.length && (newPg || !fits(BOOK.HH + BOOK.GAP + BOOK.RH))) newPage();   /* every category starts on its own page */
     add({ head }, BOOK.HH); cats.push({ ...head, page: pages.length });
-    for (let i = 0; i < list.length; i += BOOK.COLS) { if (!fits(BOOK.RH)) newPage(); add({ items: list.slice(i, i + BOOK.COLS), color: head.color, cat: head.name }, BOOK.RH); }
+    for (let i = 0; i < list.length; i += BOOK.COLS) { if (!fits(BOOK.RH)) { newPage(); add({ head: { ...head, cont: true } }, BOOK.HH); } add({ items: list.slice(i, i + BOOK.COLS), color: head.color, cat: head.name }, BOOK.RH); }
   });
-  pages.forEach((p, i) => { const first = p.rows[0]; p.title = [...(first.head ? [] : [first.cat + ' (ต่อ)']), ...p.rows.filter(r => r.head).map(r => r.head.name)]; });
+  pages.forEach((p, i) => { const first = p.rows[0]; p.title = [...(first.head ? [] : [first.cat + ' (ต่อ)']), ...p.rows.filter(r => r.head).map(r => r.head.name + (r.head.cont ? ' (ต่อ)' : ''))]; });
   return { pages, cats };
 }
 const BOOK_CSS = `
@@ -6516,7 +6516,7 @@ function bookBarcodeType(c) {
   return (10 - s % 10) % 10 === +c[n] ? (c.length === 13 ? 'EAN13' : 'EAN8') : 'CODE128';
 }
 function bookHTML(items, o) {
-  const { pages, cats } = bookPages(items), off = o.toc ? 1 : 0, total = pages.length + off;
+  const { pages, cats } = bookPages(items, o.newPage !== false), off = o.toc ? 1 : 0, total = pages.length + off;
   const date = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
   const hd = (title, n) => `<div class="bk-hd"><span class="sh">${esc(S.shop.name)}</span><span class="bk">สมุดบาร์โค้ดสินค้า<br>ราคา ณ ${esc(date)}</span><span class="ct">${esc(title)}</span><span class="pn">${n}/${total}</span></div>`;
   const card = (p, color) => { const pr = lblPrices(p, o.price), now = pr.now, was = pr.old;
@@ -6526,7 +6526,7 @@ function bookHTML(items, o) {
   const toc = o.toc ? `<section class="bk-page bk-toc">${hd('สารบัญ', 1)}<h2>สารบัญหมวดหมู่</h2><p>${items.length} รายการ · ${cats.length} หมวด · พิมพ์ ${esc(date)}</p>
     ${cats.map(c => `<div class="tr" style="--cc:${esc(c.color)}"><i></i><b>${esc((c.icon ? c.icon + ' ' : '') + c.name)}</b><small>${c.count} รายการ</small><em>หน้า ${c.page + off}</em></div>`).join('')}</section>` : '';
   return `<style>${BOOK_CSS}</style>${toc}${pages.map((p, i) => `<section class="bk-page">${hd(p.title.join(' · '), i + 1 + off)}<div class="bk-gr">${p.rows.map(r => r.head
-    ? `<div class="bk-rw h"><div class="bk-ch" style="--cc:${esc(r.head.color)}"><b>${esc((r.head.icon ? r.head.icon + ' ' : '') + r.head.name)}</b><span>${r.head.count} รายการ</span></div></div>`
+    ? `<div class="bk-rw h"><div class="bk-ch" style="--cc:${esc(r.head.color)}"><b>${esc((r.head.icon ? r.head.icon + ' ' : '') + r.head.name)}</b><span>${r.head.cont ? 'ต่อ' : r.head.count + ' รายการ'}</span></div></div>`
     : `<div class="bk-rw">${r.items.map(p => card(p, r.color)).join('')}</div>`).join('')}</div></section>`).join('')}`;
 }
 async function drawBookBarcodes(root) {
@@ -6537,7 +6537,7 @@ async function drawBookBarcodes(root) {
     s.setAttribute('preserveAspectRatio', 'none'); });
 }
 async function barcodeBook() {
-  const o = Object.assign({ cats: [], price: 'auto', toc: true }, JSON.parse(localStorage.getItem('pos_book_opt') || '{}'));
+  const o = Object.assign({ cats: [], price: 'auto', toc: true, newPage: true }, JSON.parse(localStorage.getItem('pos_book_opt') || '{}'));
   const all = () => S.products.filter(p => p.active !== false && p.barcode);
   const cats = [...S.categories].sort((a, b) => catOrder()[a.id] - catOrder()[b.id]).filter(c => all().some(p => p.category_id === c.id));
   const pick = () => all().filter(p => !o.cats.length || o.cats.includes(psCid(p) || '_none'));
@@ -6546,18 +6546,19 @@ async function barcodeBook() {
     <div class="fg"><label class="f">หมวดหมู่ที่จะพิมพ์</label><div class="pills" id="bkc"><button type="button" data-c="" class="${o.cats.length ? '' : 'on'}">ทั้งหมด</button>${cats.map(c => `<button type="button" data-c="${c.id}" class="${o.cats.includes(c.id) ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div></div>
     <div class="grid2"><div class="fg"><label class="f" for="bkp">ราคาที่แสดง</label><select class="in" id="bkp">${Object.entries(LBL_PRICE).map(([k, l]) => `<option value="${k}" ${o.price === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <label class="row" style="align-self:end;padding-bottom:10px"><input type="checkbox" id="bkt" ${o.toc ? 'checked' : ''}> หน้าสารบัญหมวดหมู่</label></div>
+    <label class="row" style="margin:-4px 0 10px"><input type="checkbox" id="bknp" ${o.newPage !== false ? 'checked' : ''}> เริ่มหน้าใหม่ทุกหมวดหมู่ (ไม่ปนกับหมวดก่อนหน้า)</label>
     <div class="muted" id="bkn" style="margin:6px 0"></div><div class="bkprev" id="bkv"></div>
     <p class="muted" style="font-size:12px">พิมพ์ขนาดจริง 100% (ไม่ใช่ “พอดีหน้า”) เพื่อให้สแกนบาร์โค้ดได้</p>`,
     { wide: true, foot: '<button class="btn" id="bkpdf">⬇ ดาวน์โหลด PDF</button><button class="btn p" id="bkgo">🖨️ พิมพ์</button>' });
-  const read = () => { o.price = $('#bkp', m).value; o.toc = $('#bkt', m).checked; localStorage.setItem('pos_book_opt', JSON.stringify(o)); };
-  const prev = async () => { read(); const it = pick(), { pages } = bookPages(it);
+  const read = () => { o.price = $('#bkp', m).value; o.toc = $('#bkt', m).checked; o.newPage = $('#bknp', m).checked; localStorage.setItem('pos_book_opt', JSON.stringify(o)); };
+  const prev = async () => { read(); const it = pick(), { pages } = bookPages(it, o.newPage !== false);
     $('#bkn', m).textContent = `${it.length} สินค้า · ${pages.length + (o.toc ? 1 : 0)} หน้า A4`;
     const v = $('#bkv', m); v.innerHTML = bookHTML(it.slice(0, 24), { ...o, toc: false }).replace(/(<section class="bk-page">[\s\S]*?<\/section>)[\s\S]*/, '$1');
     await drawBookBarcodes(v); if (it.length) prepPdf(() => bookHTML(pick(), o), '.bk-page'); };
   $$('#bkc [data-c]', m).forEach(b => b.onclick = () => { const c = b.dataset.c;
     o.cats = !c ? [] : o.cats.includes(c) ? o.cats.filter(x => x !== c) : [...o.cats, c];
     $$('#bkc [data-c]', m).forEach(x => x.classList.toggle('on', x.dataset.c ? o.cats.includes(x.dataset.c) : !o.cats.length)); prev().catch(fail); });
-  $('#bkp', m).onchange = $('#bkt', m).onchange = () => prev().catch(fail);
+  $('#bkp', m).onchange = $('#bkt', m).onchange = $('#bknp', m).onchange = () => prev().catch(fail);
   const build = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าที่มีบาร์โค้ดในหมวดที่เลือก', 'bad'); return null; }
     const html = bookHTML(it, o), pr = $('#print'); pr.innerHTML = html; await drawBookBarcodes(pr); return { n: it.length, html }; };
   const pdf = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าที่มีบาร์โค้ดในหมวดที่เลือก', 'bad'); return; }
@@ -6577,16 +6578,17 @@ const PF_FORMS = {
 };
 const PF_REASONS = ['ใช้ในร้าน', 'เสีย / หมดอายุ', 'แถมลูกค้า', 'พนักงานใช้', 'อื่น ๆ'];
 
-function pfPages(items, form, extra) {
+function pfPages(items, form, extra, newPage = true) {
   const ord = catOrder(), groups = new Map();
   items.forEach(p => { const k = psCid(p) || '_none'; (groups.get(k) || groups.set(k, []).get(k)).push(p); });
   const keys = [...groups.keys()].sort((a, b) => (a === '_none' ? 1e6 : ord[a] ?? 1e5) - (b === '_none' ? 1e6 : ord[b] ?? 1e5));
   const F = PF_FORMS[form], R = F.rows, pages = []; let pg = [], n = 0;
   const flush = () => { pages.push(pg); pg = []; };
   keys.forEach(k => { const c = S.categories.find(x => x.id === k), list = groups.get(k).sort((a, b) => a.name.localeCompare(b.name, 'th'));
-    if (pg.length >= R - 1) flush();
-    pg.push({ head: c ? c.name : 'ไม่มีหมวด', count: list.length });
-    list.forEach(p => { if (pg.length >= R) flush(); pg.push({ p, i: ++n }); }); });
+    const head = c ? c.name : 'ไม่มีหมวด';
+    if (pg.length && (newPage || pg.length >= R - 1)) flush();   /* every category starts on its own page */
+    pg.push({ head, count: list.length });
+    list.forEach(p => { if (pg.length >= R) { flush(); pg.push({ head, cont: true }); } pg.push({ p, i: ++n }); }); });
   if (pg.length) flush();
   const reserve = form === 'count' ? (extra ? extra + 1 : 0) : F.reserve - 5 + (extra ? extra + 1 : 0);
   if (!pages.length || (reserve && pages[pages.length - 1].length > R - reserve)) pages.push([]);
@@ -6596,7 +6598,7 @@ const PF_CSS = `
 #print .pf-page,.bkprev .pf-page{width:210mm;height:297mm;padding:9mm 10mm 8mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;overflow:hidden;background:#fff;color:#0f172a;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pf-page *{box-sizing:border-box}
 .pf-hd{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:.7mm solid #0f172a;padding-bottom:1.5mm}
-.pf-hd .sh{font-size:10pt;font-weight:600;color:#475569}.pf-hd .tt{font-size:17pt;font-weight:800;line-height:1.15}.pf-hd .pn{font-size:10pt;font-weight:800;text-align:right}.pf-hd .pn small{display:block;font-weight:600;color:#64748b;font-size:8pt}
+.pf-hd .sh{font-size:10pt;font-weight:600;color:#475569}.pf-hd .tt{font-size:17pt;font-weight:800;line-height:1.15}.pf-hd .pn{font-size:10pt;font-weight:800;text-align:right}.pf-hd .pn small{display:block;font-weight:600;color:#64748b;font-size:8pt}.pf-cat{display:block;font-size:12pt;font-weight:800;color:#0f172a;max-width:95mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:.5mm}
 .pf-meta{display:flex;gap:5mm;flex-wrap:wrap;margin:2.6mm 0 1mm;align-items:flex-end}
 .pf-fl{display:inline-flex;align-items:flex-end;gap:1.5mm;font-size:10pt;font-weight:600;white-space:nowrap}.pf-fl b{display:inline-block;border-bottom:.3mm dotted #334155;height:5mm}
 .pf-how{font-size:8.6pt;color:#334155;background:#f1f5f9;border-radius:1.5mm;padding:1.2mm 2.5mm;margin-top:1mm}.pf-how b{font-size:10pt}
@@ -6614,14 +6616,15 @@ const PF_CSS = `
 .pf-ft{margin-top:auto;display:flex;gap:8mm;align-items:flex-end;flex-wrap:wrap;padding-top:3mm}.pf-hint{font-size:8.4pt;color:#64748b}
 `;
 function pfHTML(items, o) {
-  const F = PF_FORMS[o.form], pages = pfPages(items, o.form, o.extra), N = pages.length;
+  const F = PF_FORMS[o.form], pages = pfPages(items, o.form, o.extra, o.newPage !== false), N = pages.length;
   const date = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' });
   const reasons = (o.reasons || PF_REASONS).filter(Boolean).slice(0, 6);
   const fill = (l, w = 40) => `<span class="pf-fl">${l}<b style="width:${w}mm"></b></span>`;
-  const hd = i => `<div class="pf-hd"><div><div class="sh">${esc(S.shop.name)}</div><div class="tt">${F.t}</div></div><div class="pn">หน้า ${i + 1}/${N}<small>ข้อมูล ณ ${esc(date)}</small></div></div>`;
+  const hd = i => { const cs = [...new Set(pages[i].filter(r => r.head).map(r => r.head + (r.cont ? ' (ต่อ)' : '')))].join(' · ');
+    return `<div class="pf-hd"><div><div class="sh">${esc(S.shop.name)}</div><div class="tt">${F.t}</div></div><div class="pn">${cs ? `<span class="pf-cat">${esc(cs)}</span>` : ''}หน้า ${i + 1}/${N}<small>ข้อมูล ณ ${esc(date)}</small></div></div>`; };
   const nm = p => { const L = [...p.name].length; return `<td class="pf-nm${L > 46 ? ' xl' : L > 26 ? ' lg' : ''}"><div>${esc(p.name)}</div></td>`; };
   const bc = p => p.barcode ? `<td class="bc"><svg class="pf-bc" data-code="${esc(p.barcode)}"></svg><span>${esc(p.barcode)}</span></td>` : '<td class="bc"><span>—</span></td>';
-  const cat = (r, span) => `<tr class="ch"><td colspan="${span}">${esc(r.head)} <small>(${r.count} รายการ)</small></td></tr>`;
+  const cat = (r, span) => `<tr class="ch"><td colspan="${span}">${esc(r.head)} <small>${r.cont ? '(ต่อ)' : `(${r.count} รายการ)`}</small></td></tr>`;
   const blanks = (span, cells) => o.extra ? `<tr class="ch"><td colspan="${span}">สินค้าอื่น (ไม่มีในรายการ — เขียนเอง)</td></tr>` + `<tr><td></td>${cells}</tr>`.repeat(o.extra) : '';
   const tick = reasons.map(() => '<td class="tk"><i></i></td>').join('');
   const priceOf = p => lblPrices(p, 'auto').now;
@@ -6665,7 +6668,7 @@ async function drawPfBarcodes(root) {
     s.setAttribute('preserveAspectRatio', 'none'); s.removeAttribute('width'); s.removeAttribute('height'); });
 }
 async function paperForms(form) {
-  const o = Object.assign({ form: 'count', cats: [], stock: true, extra: 4, reasons: PF_REASONS }, JSON.parse(localStorage.getItem('pos_pf_opt') || '{}'));
+  const o = Object.assign({ form: 'count', cats: [], stock: true, extra: 4, reasons: PF_REASONS, newPage: true }, JSON.parse(localStorage.getItem('pos_pf_opt') || '{}'));
   if (form) o.form = form;
   const all = () => S.products.filter(p => p.active !== false);
   const cats = [...S.categories].sort((a, b) => catOrder()[a.id] - catOrder()[b.id]).filter(c => all().some(p => p.category_id === c.id));
@@ -6676,15 +6679,16 @@ async function paperForms(form) {
     <div class="fg"><label class="f">หมวดหมู่ที่จะพิมพ์</label><div class="pills" id="pfc"><button type="button" data-c="" class="${o.cats.length ? '' : 'on'}">ทั้งหมด</button>${cats.map(c => `<button type="button" data-c="${c.id}" class="${o.cats.includes(c.id) ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div></div>
     <div class="grid2"><div class="fg"><label class="f" for="pfx">แถวว่างสำหรับสินค้าอื่น (หน้าสุดท้าย)</label><select class="in" id="pfx">${[0, 2, 4, 6, 8].map(n => `<option value="${n}" ${o.extra === n ? 'selected' : ''}>${n ? n + ' แถว' : 'ไม่ต้องมี'}</option>`).join('')}</select></div>
       <label class="row" id="pfsw" style="align-self:end;padding-bottom:10px"><input type="checkbox" id="pfs" ${o.stock ? 'checked' : ''}> แสดงจำนวน “ในระบบ” (ปิด = นับแบบไม่เห็นยอด)</label></div>
+    <label class="row" style="margin:-4px 0 10px"><input type="checkbox" id="pfnp" ${o.newPage !== false ? 'checked' : ''}> เริ่มหน้าใหม่ทุกหมวดหมู่ (ไม่ปนกับหมวดก่อนหน้า)</label>
     <div class="fg" id="pfrw"><label class="f" for="pfr">เหตุผลการเบิก (คั่นด้วยเครื่องหมาย , สูงสุด 6)</label><input class="in" id="pfr" value="${esc(o.reasons.join(', '))}"></div>
     <div class="muted" id="pfn" style="margin:6px 0"></div><div class="bkprev" id="pfv"></div>
     <p class="muted" style="font-size:12px">พิมพ์ขนาดจริง 100% (ไม่ใช่ “พอดีหน้า”) เพื่อให้สแกนบาร์โค้ดได้</p>`,
     { wide: true, foot: '<button class="btn" id="pfpdf">⬇ ดาวน์โหลด PDF</button><button class="btn p" id="pfgo">🖨️ พิมพ์</button>' });
-  const read = () => { o.extra = +$('#pfx', m).value; o.stock = $('#pfs', m).checked;
+  const read = () => { o.extra = +$('#pfx', m).value; o.stock = $('#pfs', m).checked; o.newPage = $('#pfnp', m).checked;
     const r = $('#pfr', m).value.split(/[,،]/).map(s => s.trim()).filter(Boolean).slice(0, 6); o.reasons = r.length ? r : PF_REASONS;
     localStorage.setItem('pos_pf_opt', JSON.stringify(o));
     $('#pfsw', m).style.display = o.form === 'count' ? '' : 'none'; $('#pfrw', m).style.display = o.form === 'wd' ? '' : 'none'; };
-  const prev = async () => { read(); const it = pick(), n = pfPages(it, o.form, o.extra).length;
+  const prev = async () => { read(); const it = pick(), n = pfPages(it, o.form, o.extra, o.newPage !== false).length;
     $('#pfn', m).textContent = `${PF_FORMS[o.form].t} · ${it.length} สินค้า · ${n} หน้า A4`;
     const v = $('#pfv', m); v.innerHTML = pfHTML(it, o).replace(/(<section class="pf-page">[\s\S]*?<\/section>)[\s\S]*/, '$1');
     await drawPfBarcodes(v); if (it.length) prepPdf(() => pfHTML(pick(), o), '.pf-page'); };
@@ -6693,7 +6697,7 @@ async function paperForms(form) {
   $$('#pfc [data-c]', m).forEach(b => b.onclick = () => { const c = b.dataset.c;
     o.cats = !c ? [] : o.cats.includes(c) ? o.cats.filter(x => x !== c) : [...o.cats, c];
     $$('#pfc [data-c]', m).forEach(x => x.classList.toggle('on', x.dataset.c ? o.cats.includes(x.dataset.c) : !o.cats.length)); refresh(); });
-  $('#pfx', m).onchange = $('#pfs', m).onchange = $('#pfr', m).onchange = refresh;
+  $('#pfx', m).onchange = $('#pfs', m).onchange = $('#pfr', m).onchange = $('#pfnp', m).onchange = refresh;
   const name = () => `${{ count: 'stock-count', sales: 'sales-sheet', wd: 'withdrawal-sheet' }[o.form]}-${new Date().toISOString().slice(0, 10)}`;
   const build = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าในหมวดที่เลือก', 'bad'); return null; }
     const html = pfHTML(it, o), pr = $('#print'); pr.innerHTML = html; await drawPfBarcodes(pr); return { n: it.length, html }; };

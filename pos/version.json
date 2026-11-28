@@ -1,1 +1,1 @@
-{"version":"5.8.0","notes":"⚡ PDF is now instant: prepared in the background, ~1–2 s instead of minutes; barcodes are sharp vector bars"}
+{"version":"5.8.1","notes":"Every category now starts on a new page (barcode book + all forms), category name shown at the top of each page"}
