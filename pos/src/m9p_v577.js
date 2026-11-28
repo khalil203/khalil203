@@ -101,7 +101,7 @@ async function paperForms(form) {
   const all = () => S.products.filter(p => p.active !== false);
   const cats = [...S.categories].sort((a, b) => catOrder()[a.id] - catOrder()[b.id]).filter(c => all().some(p => p.category_id === c.id));
   const pick = () => all().filter(p => !o.cats.length || o.cats.includes(psCid(p) || '_none'));
-  const m = modal('🧾 แบบฟอร์มกระดาษ (ใช้เมื่อไม่มีโทรศัพท์ / ใช้ระบบไม่ได้)', `
+  const m = modal('🧾 แบบฟอร์มกระดาษ', `
     <p class="muted" style="margin-top:0">ทุกสินค้ามีบาร์โค้ด แยกตามหมวด — สร้างจากข้อมูลล่าสุดทุกครั้งที่พิมพ์</p>
     <div class="fg"><label class="f">แบบฟอร์ม</label><div class="pills" id="pff">${Object.entries(PF_FORMS).map(([k, f]) => `<button type="button" data-f="${k}" class="${o.form === k ? 'on' : ''}">${f.ic} ${f.short || f.t}</button>`).join('')}</div></div>
     <div class="fg"><label class="f">หมวดหมู่ที่จะพิมพ์</label><div class="pills" id="pfc"><button type="button" data-c="" class="${o.cats.length ? '' : 'on'}">ทั้งหมด</button>${cats.map(c => `<button type="button" data-c="${c.id}" class="${o.cats.includes(c.id) ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div></div>
@@ -131,7 +131,7 @@ async function paperForms(form) {
   const pdf = async () => { const n = await build(); if (!n) return;
     if (await pagesToPdf('#print .pf-page', name() + '.pdf')) logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${n} สินค้า`, {}); };
   $('#pfpdf', m).onclick = pdf;
-  $('#pfgo', m).onclick = async () => { if (isNativeApp()) return pdf(); try { const n = await build(); if (!n) return; m.close(); setTimeout(() => window.print(), 150); logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${n} สินค้า`, {}); } catch (e) { fail(e); } };
+  $('#pfgo', m).onclick = async () => { if (printViaPdf()) return pdf(); try { const n = await build(); if (!n) return; m.close(); setTimeout(() => window.print(), 150); logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${n} สินค้า`, {}); } catch (e) { fail(e); } };
   refresh();
 }
 /* opened from the 🖨️ เอกสารพิมพ์ page (m9q) */

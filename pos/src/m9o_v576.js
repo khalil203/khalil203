@@ -96,7 +96,7 @@ async function barcodeBook() {
   const pdf = async () => { const n = await build(); if (!n) return;
     if (await pagesToPdf('#print .bk-page', `barcode-book-${new Date().toISOString().slice(0, 10)}.pdf`)) logAct('labels_print', 'product', `สมุดบาร์โค้ด ${n} สินค้า`, {}); };
   $('#bkpdf', m).onclick = pdf;
-  $('#bkgo', m).onclick = async () => { if (isNativeApp()) return pdf(); try { const n = await build(); if (!n) return; m.close(); setTimeout(() => window.print(), 150); logAct('labels_print', 'product', `สมุดบาร์โค้ด ${n} สินค้า`, {}); } catch (e) { fail(e); } };
+  $('#bkgo', m).onclick = async () => { if (printViaPdf()) return pdf(); try { const n = await build(); if (!n) return; m.close(); setTimeout(() => window.print(), 150); logAct('labels_print', 'product', `สมุดบาร์โค้ด ${n} สินค้า`, {}); } catch (e) { fail(e); } };
   prev().catch(fail);
 }
 /* the 📒 button now lives on the 🖨️ เอกสารพิมพ์ page (m9q) */

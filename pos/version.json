@@ -1,1 +1,1 @@
-{"version":"5.7.8","notes":"New: 🖨️ เอกสารพิมพ์ page — barcode book + 3 paper forms in one place, always latest data, staff permission. Fixed: PDF/print buttons in the Android app"}
+{"version":"5.7.9","notes":"Fixed: 📥 รับสินค้าเข้า button text was invisible; printing works on iPhone/iPad home-screen app; checked on iPhone, Android, iPad, Mac, Windows, Firefox"}

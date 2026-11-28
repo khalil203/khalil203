@@ -59,6 +59,11 @@ async function pagesToPdf(sel, name) {
   finally { pr.style.cssText = ''; pdfOverlay(null); }
 }
 
+/* window.print() does nothing in the Android app and in an iPhone/iPad home-screen app → make a PDF and open the share sheet instead */
+function printViaPdf() {
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return isNativeApp() || (ios && (navigator.standalone || matchMedia('(display-mode: standalone)').matches));
+}
 /* one button everywhere → this page */
 const PRINT_DOCS = [
   { k: 'book', ic: '📒', t: 'สมุดบาร์โค้ด A4', d: 'ทุกสินค้า แยกหมวด ชื่อ ราคา บาร์โค้ด — ไว้สแกนขาย', open: () => barcodeBook(), need: p => p.barcode },

@@ -1711,3 +1711,5 @@ body:has(#cart.open) #scanReady,body:has(.mbg) #scanReady{display:none!important
 .pdfov{position:fixed;inset:0;z-index:99999;background:#0f172a8c;display:grid;place-items:center}
 .pdfov>div{background:#fff;border-radius:16px;padding:20px 22px;width:min(320px,86vw);box-shadow:0 10px 40px #0005}.pdfov b{display:block;margin-bottom:12px;color:#0f172a}
 .pdfov .bar{height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden}.pdfov .bar i{display:block;height:100%;width:0;background:#4f46e5;transition:width .2s}
+/* v5.7.9 colored header buttons kept their white text on the white v5 header style (📥 รับสินค้าเข้า showed only its emoji) */
+html.v5 .top:not(.posmode) #tact .btn.ok{background:linear-gradient(135deg,#0aa678,#12c48f);color:#fff;border:0}
