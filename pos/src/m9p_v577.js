@@ -125,26 +125,13 @@ async function paperForms(form) {
     o.cats = !c ? [] : o.cats.includes(c) ? o.cats.filter(x => x !== c) : [...o.cats, c];
     $$('#pfc [data-c]', m).forEach(x => x.classList.toggle('on', x.dataset.c ? o.cats.includes(x.dataset.c) : !o.cats.length)); refresh(); });
   $('#pfx', m).onchange = $('#pfs', m).onchange = $('#pfr', m).onchange = refresh;
-  const name = () => `${PF_FORMS[o.form].short || PF_FORMS[o.form].t}-${S.shop.name}-${new Date().toISOString().slice(0, 10)}`;
+  const name = () => `${{ count: 'stock-count', sales: 'sales-sheet', wd: 'withdrawal-sheet' }[o.form]}-${new Date().toISOString().slice(0, 10)}`;
   const build = async () => { read(); const it = pick(); if (!it.length) { toast('ไม่มีสินค้าในหมวดที่เลือก', 'bad'); return null; }
     const pr = $('#print'); pr.innerHTML = pfHTML(it, o); await drawPfBarcodes(pr); return it.length; };
   const pdf = async () => { const n = await build(); if (!n) return;
-    try { await Promise.all([loadH2C(), loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js')]);
-      const pr = $('#print'), pages = $$('#print .pf-page'), doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-      pr.style.cssText = 'display:block;position:fixed;left:-10000px;top:0';
-      for (let i = 0; i < pages.length; i++) { progress(`กำลังสร้าง PDF หน้า ${i + 1}/${pages.length}`, (i + 1) / pages.length);
-        const cv = await html2canvas(pages[i], { scale: 2.2, backgroundColor: '#fff' }); if (i) doc.addPage();
-        doc.addImage(cv.toDataURL('image/jpeg', .9), 'JPEG', 0, 0, 210, 297); }
-      pr.style.cssText = ''; progress('', null); doc.save(name() + '.pdf');
-      logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${n} สินค้า`, {});
-    } catch (e) { progress('', null); $('#print').style.cssText = ''; fail(e); } };
+    if (await pagesToPdf('#print .pf-page', name() + '.pdf')) logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${n} สินค้า`, {}); };
   $('#pfpdf', m).onclick = pdf;
   $('#pfgo', m).onclick = async () => { if (isNativeApp()) return pdf(); try { const n = await build(); if (!n) return; m.close(); setTimeout(() => window.print(), 150); logAct('labels_print', 'product', `${PF_FORMS[o.form].t} ${n} สินค้า`, {}); } catch (e) { fail(e); } };
   refresh();
 }
-(function () {
-  const addBtn = () => { const ta = $('#tact'); if (!ta || $('#pfBtn')) return;
-    ta.insertAdjacentHTML('beforeend', '<button class="btn" id="pfBtn">🧾 แบบฟอร์มกระดาษ</button>'); $('#pfBtn').onclick = () => paperForms(); };
-  for (const v of ['products', 'barcodes', 'stock']) { const _v = VIEWS[v]; if (!_v) continue;
-    VIEWS[v] = function (pg) { const r = _v.apply(this, arguments); Promise.resolve(r).then(addBtn); return r; }; }
-})();
+/* opened from the 🖨️ เอกสารพิมพ์ page (m9q) */

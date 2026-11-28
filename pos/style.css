@@ -1696,3 +1696,18 @@ body:has(#cart.open) #scanReady,body:has(.mbg) #scanReady{display:none!important
 .bkprev{height:min(62vh,430px);overflow:auto;border:1px solid var(--line);border-radius:12px;background:#e2e8f0;padding:8px}
 .bkprev .bk-page,.bkprev .pf-page{transform:scale(var(--bks,.46));transform-origin:0 0;box-shadow:0 4px 18px #0002;margin-bottom:calc(297mm * (var(--bks,.46) - 1))}
 @media (max-width:560px){.bkprev{--bks:.4}}
+
+/* v5.7.8 🖨️ เอกสารพิมพ์ */
+.pdocs-top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.pdocs-top b{font-size:18px}.pdocs-top p{margin:4px 0 0}
+.pdocs-sync{font-size:13px;font-weight:600;background:#ecfdf5;color:#047857;border-radius:99px;padding:6px 12px;white-space:nowrap}.pdocs-sync.off{background:#fff7ed;color:#c2410c}
+.pdocs{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.pdoc{display:flex;align-items:center;gap:14px;text-align:left;background:var(--card,#fff);border:1px solid var(--line);border-radius:16px;padding:16px;cursor:pointer;font:inherit;color:inherit;min-height:92px;transition:transform .12s,box-shadow .12s}
+.pdoc:hover{box-shadow:0 6px 20px #0f172a14;transform:translateY(-1px)}.pdoc:active{transform:scale(.99)}.pdoc:disabled{opacity:.6}
+.pdoc .ic{font-size:32px;width:52px;height:52px;display:grid;place-items:center;background:#eef2ff;border-radius:14px;flex:0 0 52px}
+.pdoc .tx{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}.pdoc .tx b{font-size:16px}.pdoc .tx small{color:var(--mut,#64748b);font-size:13px;line-height:1.35}
+.pdoc .tx em{font-style:normal;font-size:12px;font-weight:700;color:#4f46e5}.pdoc .go{font-size:26px;color:#94a3b8}
+.pdocs-tip{margin:16px 0 96px;font-size:13px}
+.pdfov{position:fixed;inset:0;z-index:99999;background:#0f172a8c;display:grid;place-items:center}
+.pdfov>div{background:#fff;border-radius:16px;padding:20px 22px;width:min(320px,86vw);box-shadow:0 10px 40px #0005}.pdfov b{display:block;margin-bottom:12px;color:#0f172a}
+.pdfov .bar{height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden}.pdfov .bar i{display:block;height:100%;width:0;background:#4f46e5;transition:width .2s}
