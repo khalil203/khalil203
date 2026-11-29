@@ -162,7 +162,7 @@ function soldOutManager() {
   const cats = [...S.categories].sort((a, b) => num(a.sort) - num(b.sort));
   const list = () => S.products.filter(p => p.active !== false);
   const m = modal('🍽️ เมนูหมด / เปิดขาย', `<p class="muted" style="margin-top:0">แตะเพื่อสลับ — <b>หมดแล้ว</b> จะขายไม่ได้ทุกเครื่อง จนกว่าจะเปิดขายอีกครั้ง</p>
-    <button type="button" class="btn ok" id="soReset" style="width:100%;margin-bottom:12px">🔄 เปิดขายทุกเมนู (เริ่มวันใหม่)</button>
+    <button type="button" class="btn p" id="soReset" style="width:100%;margin-bottom:12px">🔄 เปิดขายทุกเมนู (เริ่มวันใหม่)</button>
     <div id="soList"></div>`, { wide: true, sheet: innerWidth < 700 });
   const draw = () => {
     const all = list(), outs = all.filter(p => p.sold_out || optGroups(p).some(g => g.choices.some(c => c.out))).length;
