@@ -3,7 +3,7 @@
   "appName": "Yanisa Shop",
   "webDir": "www",
   "server": {
-    "url": "https://khalil203.github.io/khalil203/pos/",
+    "url": "https://khalil203.github.io/yanisa-pos/",
     "cleartext": false,
     "allowNavigation": [
       "khalil203.github.io",
