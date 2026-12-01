@@ -26,8 +26,3 @@ Tunisian living in Thailand 🇹🇳🇹🇭. I build free tools for my own busi
 ## 🛠️ Built with
 
 HTML · JavaScript · TypeScript · React · Python · Supabase · Cloudflare Workers · GitHub Pages · Make.com
-
-<!---
-khalil203/khalil203 is the GitHub profile repo. The POS, its apps and their builds live in khalil203/yanisa-pos
-and /pos only forwards old links to https://khalil203.github.io/yanisa-pos/ — keep that path.
---->
