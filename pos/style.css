@@ -1792,3 +1792,7 @@ label.row:has(>input[type=checkbox]){flex-wrap:nowrap!important;align-items:cent
   .mbg .modal{max-height:calc(100dvh - var(--safe-t) - 8px)}
   .page{padding-bottom:calc(110px + var(--safe-b))!important}
 }
+/* v5.8.6 crisp header: WebKit renders filtered images at low resolution, so no drop-shadow on header logos */
+.top img,#shopBtn img,.av.logo img,#shopBtn.logo img{filter:none!important;-webkit-filter:none!important;transform:translateZ(0);backface-visibility:hidden}
+#shopBtn,#shopBtn.logo{background:transparent!important;box-shadow:none!important;border:0!important}
+.top #shopBtn.logo img,.top .av.logo img{border-radius:50%;box-shadow:0 1px 4px rgba(15,23,42,.18)}
