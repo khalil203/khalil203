@@ -6,7 +6,7 @@ Tunisian living in Thailand 🇹🇳🇹🇭. I build free tools for my own busi
 
 | Project | What it is | Open |
 |---|---|---|
-| 🛒 [Yanisa Shop POS](https://github.com/khalil203/yanisa-pos) | POS for ร้านหมูคุณยาย (retail + stock) and YANISA FOOD & FRUIT (restaurant, LINE MAN menu sync), with staff roles and Thai/English. | [Open](https://khalil203.github.io/yanisa-pos/) · [Apps](https://github.com/khalil203/khalil203/releases/latest) |
+| 🛒 [Yanisa Shop POS](https://github.com/khalil203/yanisa-pos) | POS for ร้านหมูคุณยาย (retail + stock) and YANISA FOOD & FRUIT (restaurant, LINE MAN menu sync), with staff roles and Thai/English. | [Open](https://khalil203.github.io/yanisa-pos/) · [Apps](https://github.com/khalil203/yanisa-pos/releases/latest) |
 | ☀️ Solar Rooftop CRM | CRM and ERP for my solar installation company. *(private)* | |
 
 ## 📱 Apps
@@ -28,6 +28,6 @@ Tunisian living in Thailand 🇹🇳🇹🇭. I build free tools for my own busi
 HTML · JavaScript · TypeScript · React · Python · Supabase · Cloudflare Workers · GitHub Pages · Make.com
 
 <!---
-khalil203/khalil203 is the GitHub profile repo. It also builds the Yanisa Shop Android/Windows/Mac apps (apps/, signing secrets live here)
+khalil203/khalil203 is the GitHub profile repo. The POS, its apps and their builds live in khalil203/yanisa-pos
 and /pos only forwards old links to https://khalil203.github.io/yanisa-pos/ — keep that path.
 --->
