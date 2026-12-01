@@ -6,7 +6,7 @@ Tunisian living in Thailand 🇹🇳🇹🇭. I build free tools for my own busi
 
 | Project | What it is | Open |
 |---|---|---|
-| 🛒 [Yanisa Shop POS](https://github.com/khalil203/yanisa-shop) | POS for ร้านหมูคุณยาย (retail + stock) and YANISA FOOD & FRUIT (restaurant, LINE MAN menu sync), with staff roles and Thai/English. | [Open](https://khalil203.github.io/yanisa-shop/) · [Apps](https://github.com/khalil203/yanisa-shop/releases/latest) |
+| 🛒 [Yanisa Shop POS](https://github.com/khalil203/yanisa-pos) | POS for ร้านหมูคุณยาย (retail + stock) and YANISA FOOD & FRUIT (restaurant, LINE MAN menu sync), with staff roles and Thai/English. | [Open](https://khalil203.github.io/yanisa-pos/) · [Apps](https://github.com/khalil203/yanisa-pos/releases/latest) |
 | ☀️ Solar Rooftop CRM | CRM and ERP for my solar installation company. *(private)* | |
 
 ## 📱 Apps
