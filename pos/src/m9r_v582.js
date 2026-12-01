@@ -121,8 +121,8 @@ drawCart = function () {
   _drawCart582();
   const el = $('#cart'); if (!el) return;
   el.classList.toggle('lm', isLM());
-  if (hasOnline()) { $('#wsBtn', el)?.remove(); const hd = $('.hd', el);
-    if (hd && !$('.chtag', hd)) hd.insertAdjacentHTML('beforeend', `<span class="chtag ${isLM() ? 'lm' : ''}">${isLM() ? '🛵 LINE MAN' : '🏪 หน้าร้าน'}</span>`); }
+  if (hasOnline()) { $('#wsBtn', el)?.remove(); const ft = $('.ft', el) || $('.hd', el);   /* channel tag sits above the pay button (header is full on phones) */
+    if (ft && !$('.chtag', el)) ft.insertAdjacentHTML('afterbegin', `<span class="chtag ${isLM() ? 'lm' : ''}">${isLM() ? '🛵 ขายผ่าน LINE MAN' : '🏪 ขายหน้าร้าน'}</span>`); }
 };
 const _posView582 = VIEWS.pos;
 VIEWS.pos = function (pg) {

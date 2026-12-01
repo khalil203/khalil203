@@ -1757,3 +1757,31 @@ html.ch-lm .pcard .pr b.lmp{color:var(--brand)}
 /* v5.8.3 restaurant mode */
 html.resto #livescan,html.resto .livescan,html.resto #scanBtn,html.resto #uRcv,html.resto #uCnt,html.resto #uHist,html.resto #unitBtn,html.resto .scan-card{display:none!important}
 html.resto .pm-meta .chip.warn,html.resto .pm-meta code,html.resto .pdocs-tip{display:none!important}
+
+/* v5.8.4 📱 iPhone fit pass */
+@media (max-width:860px){
+  .cart{width:100%!important;max-width:100vw!important;margin:0!important}
+  .cart .citem{max-width:100%}
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}   /* iOS zooms into smaller fields */
+  input[type=checkbox],input[type=radio]{width:22px;height:22px;flex:0 0 22px}
+  .tb>span:last-child{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;letter-spacing:-.1px}
+  .pcard .more,.pcard [data-more]{min-width:36px;min-height:36px}
+  .modal,.mbg>div{max-width:100vw}
+  .mbg .mf,.mbg .foot{padding-bottom:calc(12px + var(--safe-b,0px))}
+  #tact{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}#tact::-webkit-scrollbar{display:none}
+  #tact .btn{flex:0 0 auto}
+}
+@media (max-width:480px){
+  #setBtn{display:none!important}           /* settings stay in เพิ่มเติม */
+  .top #ttl,.top .ttl,#ttl{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .op-c{font-size:16px;padding:10px;min-height:52px}
+  .og-cols span{font-size:10px}
+}
+@media (max-width:360px){
+  .tb{font-size:10px}.tb .ic{font-size:19px}
+  .op-cs{grid-template-columns:1fr 1fr}
+}
+.cart .ft>.chtag{display:inline-block;margin:0 0 8px}
+label.row:has(>input[type=checkbox]){flex-wrap:nowrap!important;align-items:center;gap:10px}
+.bkprev .bk-page,.bkprev .pf-page{margin-right:calc(210mm * (var(--bks,.46) - 1))}
+.bkprev{overflow-x:hidden}
