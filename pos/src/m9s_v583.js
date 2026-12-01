@@ -8,7 +8,7 @@ pageOK = function (p) { if (isResto() && RESTO_HIDE_PAGES.includes(p.id)) return
 const _renderShell583 = renderShell;
 renderShell = function () {
   const pp = PAGES.find(p => p.id === 'products');
-  if (pp) { pp._name ??= pp.name; pp.name = isResto() ? 'เมนูอาหาร' : pp._name; pp.ic = isResto() ? '🍽️' : '📦'; }
+  if (pp) { pp._name ??= pp.name; pp.name = isResto() ? 'เมนูอาหาร' : pp._name; }
   document.documentElement.classList.toggle('resto', isResto());
   return _renderShell583.apply(this, arguments);
 };

@@ -1785,3 +1785,10 @@ html.resto .pm-meta .chip.warn,html.resto .pm-meta code,html.resto .pdocs-tip{di
 label.row:has(>input[type=checkbox]){flex-wrap:nowrap!important;align-items:center;gap:10px}
 .bkprev .bk-page,.bkprev .pf-page{margin-right:calc(210mm * (var(--bks,.46) - 1))}
 .bkprev{overflow-x:hidden}
+/* v5.8.5 iPhone notch / Dynamic Island + home bar (home-screen app) */
+@media (max-width:860px){
+  html.v5 .top,.top{padding-top:calc(8px + var(--safe-t))!important;padding-left:max(12px,env(safe-area-inset-left))!important;padding-right:max(12px,env(safe-area-inset-right))!important}
+  .cart{padding-top:var(--safe-t)!important}
+  .mbg .modal{max-height:calc(100dvh - var(--safe-t) - 8px)}
+  .page{padding-bottom:calc(110px + var(--safe-b))!important}
+}

@@ -1423,7 +1423,7 @@ const _goC = go;
 go = function (page) { _goC(page); $('.top')?.classList.toggle('posmode', S.page === 'pos'); };
 /* ================= Shop POS v4 — promotions engine, data center, barcodes, personal use,
    activity log, branding, receipt image, cashier upgrades, auto-update ================= */
-const APP_VERSION = '5.8.4';
+const APP_VERSION = '5.8.5';
 Object.assign(TH, { 'Data center': 'ศูนย์ข้อมูล', 'Barcodes': 'บาร์โค้ด', 'Branches': 'สาขา' });
 PAGES.splice(PAGES.findIndex(p => p.id === 'settings'), 0,
   { id: 'barcodes', ic: '🏷', name: 'Barcodes', roles: ['owner', 'manager', 'stock'] },
@@ -7192,7 +7192,7 @@ pageOK = function (p) { if (isResto() && RESTO_HIDE_PAGES.includes(p.id)) return
 const _renderShell583 = renderShell;
 renderShell = function () {
   const pp = PAGES.find(p => p.id === 'products');
-  if (pp) { pp._name ??= pp.name; pp.name = isResto() ? 'เมนูอาหาร' : pp._name; pp.ic = isResto() ? '🍽️' : '📦'; }
+  if (pp) { pp._name ??= pp.name; pp.name = isResto() ? 'เมนูอาหาร' : pp._name; }
   document.documentElement.classList.toggle('resto', isResto());
   return _renderShell583.apply(this, arguments);
 };
@@ -7311,6 +7311,10 @@ renderShell = function () {
   const r = _renderShell584.apply(this, arguments);
   $$('.tabbar .tb[data-p]').forEach(b => { const s = TAB_SHORT[b.dataset.p]; const sp = b.querySelector('span:last-child'); if (!s || !sp) return;
     sp.textContent = b.dataset.p === 'products' && typeof isResto === 'function' && isResto() ? (LANG === 'th' ? 'เมนู' : 'Menu') : s[LANG === 'th' ? 0 : 1]; b.title = sp.textContent; });
+  /* keep the tab bar even (2 | ＋ | 2) so the centre ＋ never sits on an icon; extra pages stay in เพิ่มเติม */
+  const bar = $('.tabbar'), gap = bar && $('.fabgap', bar);
+  if (bar && gap) { let tbs = $$('.tb', bar); while (tbs.length > 4 || tbs.length % 2) { const x = $$('.tb[data-p]', bar).pop(); if (!x) break; x.remove(); tbs = $$('.tb', bar); }
+    tbs[tbs.length / 2 - 1]?.after(gap); }
   return r;
 };
 /* print previews: scale the A4 page to the box width on every screen (no sideways scrolling on phones) */

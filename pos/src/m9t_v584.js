@@ -5,6 +5,10 @@ renderShell = function () {
   const r = _renderShell584.apply(this, arguments);
   $$('.tabbar .tb[data-p]').forEach(b => { const s = TAB_SHORT[b.dataset.p]; const sp = b.querySelector('span:last-child'); if (!s || !sp) return;
     sp.textContent = b.dataset.p === 'products' && typeof isResto === 'function' && isResto() ? (LANG === 'th' ? 'เมนู' : 'Menu') : s[LANG === 'th' ? 0 : 1]; b.title = sp.textContent; });
+  /* keep the tab bar even (2 | ＋ | 2) so the centre ＋ never sits on an icon; extra pages stay in เพิ่มเติม */
+  const bar = $('.tabbar'), gap = bar && $('.fabgap', bar);
+  if (bar && gap) { let tbs = $$('.tb', bar); while (tbs.length > 4 || tbs.length % 2) { const x = $$('.tb[data-p]', bar).pop(); if (!x) break; x.remove(); tbs = $$('.tb', bar); }
+    tbs[tbs.length / 2 - 1]?.after(gap); }
   return r;
 };
 /* print previews: scale the A4 page to the box width on every screen (no sideways scrolling on phones) */
