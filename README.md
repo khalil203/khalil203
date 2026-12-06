@@ -12,7 +12,6 @@ Tunisian living in Thailand 🇹🇳🇹🇭. I build free tools for my own busi
 
 | Project | What it is | Open |
 |---|---|---|
-| 📺 [INTPROTO-TV](https://github.com/khalil203/my-iptv) | IPTV admin + customer app for my TVplus panel. | [Open](https://khalil203.github.io/my-iptv/) |
 | 🤖 [LINKO-X](https://github.com/khalil203/LINKO-X-) | On-device personal AI agent that runs in the browser. | |
 | 🦾 [Mark-LVII](https://github.com/khalil203/Mark-LVII) | Desktop AI assistant (mirror of FatihMakes/Mark-LVII). | |
 
