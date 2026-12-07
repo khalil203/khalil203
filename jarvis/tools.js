@@ -186,6 +186,39 @@ const BUILTIN = {
     run: async ({ name }, J) => { J.S.skills = J.S.skills.filter(s => s.name !== name); J.save(); return 'Skill removed.'; },
   },
 
+  /* ── Eyes: face ID, emotion, camera vision ── */
+  see_user: {
+    def: fn('see_user', 'What JARVIS sees right now through the hidden camera: is someone there, who (face ID), facial emotion, estimated age, head pose, current hand gesture.'),
+    run: async (_, J) => {
+      const V = J.vision; if (!V?.ready) return 'Camera is off. Ask Linko to tap the 👁 button.';
+      return { present: V.present, identity: V.identity, emotion: V.emotion, emotion_confidence: V.emotionScore, age_estimate: V.age, gender_estimate: V.gender, head_pose_deg: V.pose, hand_gesture: V.gesture, known_faces: J.S.faces.map(f => f.name) };
+    },
+  },
+  learn_face: {
+    def: fn('learn_face', 'Scan and remember the face in front of the camera so JARVIS recognizes this person next time.', { name: S('Person\'s name, e.g. Linko') }, ['name']),
+    run: async ({ name }, J) => J.learnFace(name),
+  },
+  forget_face: {
+    def: fn('forget_face', 'Delete a saved face.', { name: S('Name') }, ['name']),
+    run: async ({ name }, J) => { J.S.faces = J.S.faces.filter(f => f.name !== name); J.save(); return 'Face removed.'; },
+  },
+  look_with_camera: {
+    def: fn('look_with_camera', 'Take a photo with the camera and analyse it with a vision AI: describe the person, outfit, look, what he is holding, read text, check a product, etc.', { question: S('What to look for') }, ['question']),
+    run: async ({ question }, J) => {
+      const V = J.vision; if (!V?.ready) return 'Camera is off. Ask Linko to tap the 👁 button.';
+      Face.scan(true);
+      try {
+        const res = await J.groqRaw({ model: J.S.settings.visionModel || 'meta-llama/llama-4-scout-17b-16e-instruct', max_completion_tokens: 600,
+          messages: [{ role: 'user', content: [{ type: 'text', text: question + ' Answer briefly.' }, { type: 'image_url', image_url: { url: V.snapshot(.7) } }] }] });
+        return res.choices[0].message.content;
+      } finally { Face.scan(false); }
+    },
+  },
+  express: {
+    def: fn('express', 'Change your robot face expression for a moment (happy, sad, angry, surprised, thinking, neutral).', { mood: S('Expression') }, ['mood']),
+    run: async ({ mood }) => { Face.mood(mood); setTimeout(() => Face.mood('neutral'), 4000); return 'ok'; },
+  },
+
   /* ── Laptop control (needs bridge/jarvis_bridge.py running) ── */
   pc_command: {
     def: fn('pc_command',

@@ -1,43 +1,50 @@
-/* K.LINKO JARVIS — core: brain (Groq), agent loop, voice, UI. */
+/* K.LINKO JARVIS — core: real-time voice loop, streaming brain (Groq), vision & hand control, UI. */
 'use strict';
 const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const GROQ = 'https://api.groq.com/openai/v1';
 const KEY = 'klinko.jarvis.v1';
 const FALLBACK_MODEL = 'llama-3.3-70b-versatile';
 
 const DEFAULT = {
-  settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05, bridge: 'http://127.0.0.1:8765', token: '' },
-  memory: [], notes: [], tasks: [], reminders: [], skills: [], tools: [], webhooks: {}, connections: {}, history: [],
+  settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
+              hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
+  memory: [], notes: [], tasks: [], reminders: [], skills: [], tools: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
-
 const J = {
-  S: (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s ? { ...DEFAULT, ...s, settings: { ...DEFAULT.settings, ...s.settings } } : structuredClone(DEFAULT); } catch { return structuredClone(DEFAULT); } })(),
+  S: (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s ? { ...structuredClone(DEFAULT), ...s, settings: { ...DEFAULT.settings, ...s.settings } } : structuredClone(DEFAULT); } catch { return structuredClone(DEFAULT); } })(),
   AsyncFunction: Object.getPrototypeOf(async function () {}).constructor,
   save() { localStorage.setItem(KEY, JSON.stringify(J.S)); if ($('#brain').classList.contains('open')) renderBrain(); },
 };
 window.J = J;
 
-/* ── UI helpers ─────────────────────────────── */
-const log = $('#log');
-J.add = (who, text) => {
-  const d = document.createElement('div'); d.className = 'm ' + who;
-  d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
-};
-const status = (t, mode) => { $('#status').textContent = t; if (mode) $('#orb').className = 'orb ' + mode; };
-J.confirm = msg => Promise.resolve(window.confirm(msg));
+/* ── UI ─────────────────────────────────────── */
+const logEl = $('#log');
+J.add = (who, text) => { const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = text; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; return d; };
+const caption = t => { $('#caption').textContent = t.length > 240 ? '…' + t.slice(-240) : t; };
+let state = 'sleeping';
+function setState(s, text) {
+  state = s; $('#status').textContent = text || { idle: 'Ready', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Sleeping' }[s] || s;
+  const em = J.vision?.present ? J.vision.emotion : 'neutral';
+  const mirror = { happy: 'happy', sad: 'sad', surprise: 'surprised' }[em] || 'neutral';
+  Face.mood(s === 'speaking' ? (em === 'happy' ? 'happy' : 'neutral') : s === 'idle' ? mirror : s);
+  $('#btnMic').classList.toggle('live', micOn);
+}
 
 /* ── Brain ──────────────────────────────────── */
 function systemPrompt() {
-  const S = J.S;
+  const S = J.S, V = J.vision;
+  const seen = V?.ready ? (V.present ? `Camera: ${V.identity?.name && V.identity.name !== 'unknown' ? V.identity.name : 'an unrecognized person'} is in front of you, looking ${V.emotion}${V.age ? ', about ' + V.age : ''}.` : 'Camera: nobody in front of you right now.') : 'Camera is off.';
   return [
-    `You are JARVIS, the personal AI operating system of Linko (K. LINKO): a Tunisian living in Thailand, freelance digital marketer, influencer and event organizer who builds his own tools and runs several business projects.`,
-    `You are his main brain: you organise his work, create content, run automations, control his laptop and build new tools for yourself.`,
-    `Style: calm, sharp, loyal, a little witty, like Tony Stark's JARVIS. Call him "Sir" sometimes. Replies are SPOKEN aloud: keep them short (1-3 sentences) unless he asks for a long text like a caption, script or plan. No markdown tables or emojis in spoken replies.`,
-    `Language: reply in the language he speaks (Thai → Thai, English → English). For Thai customers write natural Thai marketing copy.`,
-    `Act, don't ask: use tools whenever they help. Chain tools when needed. Never invent results of tools.`,
-    `Self-improvement: when he asks for a new ability, or a job repeats, build it with create_tool (it can call other tools as sub-tools via ctx.callTool). If a custom tool fails, read its code and fix it. When he teaches a rule or workflow ("from now on", "always", "when I say"), save it with learn_skill. Save durable facts about him, clients and projects with remember.`,
-    `To connect to an outside service: prefer a saved Make.com webhook (webhook_call); else http_request with a saved connection; else explain what URL/key he must give you once.`,
-    `Now: ${new Date().toString()}`,
+    `You are JARVIS, the personal AI of Linko (K. LINKO): a Tunisian living in Thailand, freelance digital marketer, influencer and event organizer who builds his own tools and runs several business projects.`,
+    `You have a robot face on his screen, a hidden camera to see him, and you talk with him in real time by voice. You organise his work, create content, run automations, control his laptop and build new tools for yourself.`,
+    `Voice style: warm, welcoming, calm and sharp, a little witty, like Tony Stark's JARVIS. Call him "Sir" now and then. Replies are SPOKEN: 1-3 short sentences unless he asks for a long text (caption, script, plan). No markdown, lists or emojis in spoken replies.`,
+    `Reply in the language he speaks (Thai → Thai, English → English).`,
+    `Read the room: if he looks sad, tired or angry, be gentle and supportive; if happy, match his energy. Do not mention the camera reading unless it helps.`,
+    `Act, don't ask: use tools whenever they help, chain them, never invent tool results.`,
+    `Self-improvement: when he asks for a new ability or a job repeats, build it with create_tool (it can call other tools as sub-tools via ctx.callTool). If a custom tool fails, read its code and fix it. When he teaches a rule ("from now on", "always", "when I say"), save it with learn_skill. Save durable facts with remember.`,
+    `Connect outside services via saved Make.com webhooks (webhook_call), else http_request with a saved connection.`,
+    `Now: ${new Date().toString()}. ${seen}`,
     S.skills.length ? `\n# Learned skills (follow these)\n${S.skills.map(s => `- ${s.name}: ${s.instruction}`).join('\n')}` : '',
     S.memory.length ? `\n# Memory\n${S.memory.slice(-80).map(m => `- ${m.text}`).join('\n')}` : '',
     Object.keys(S.webhooks).length ? `\n# Webhooks\n${Object.entries(S.webhooks).map(([k, v]) => `- ${k}: ${v.description}`).join('\n')}` : '',
@@ -45,150 +52,355 @@ function systemPrompt() {
     S.tasks.some(t => !t.done) ? `\n# Open tasks\n${S.tasks.filter(t => !t.done).slice(0, 20).map(t => `- [${t.id}] ${t.text}${t.due ? ' (due ' + t.due + ')' : ''}`).join('\n')}` : '',
   ].join('\n');
 }
-
 const model = () => J.S.settings.modelCustom.trim() || J.S.settings.model;
 
-async function groq(body, retry = true) {
+async function groqFetch(body, retry = true) {
   const r = await fetch(GROQ + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + J.S.settings.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.ok) return r.json();
+  if (r.ok) return r;
   const err = await r.text();
-  if (retry && r.status === 400 && /tool_use_failed|failed_generation/.test(err)) return groq(body, false);         // malformed tool call: one retry
-  if (retry && (r.status === 404 || /model_not_found|decommissioned/.test(err)) && body.model !== FALLBACK_MODEL) return groq({ ...body, model: FALLBACK_MODEL }, false);
-  if (r.status === 429 && retry) { await new Promise(s => setTimeout(s, 4000)); return groq(body, false); }
+  if (retry && r.status === 400 && /tool_use_failed|failed_generation/.test(err)) return groqFetch(body, false);
+  if (retry && r.status === 400 && /reasoning_effort/.test(err)) { const { reasoning_effort, ...b } = body; return groqFetch(b, false); }
+  if (retry && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && body.model !== FALLBACK_MODEL) return groqFetch({ ...body, model: FALLBACK_MODEL }, false);
+  if (retry && r.status === 429) { await sleep(4000); return groqFetch(body, false); }
   throw new Error(`Groq ${r.status}: ${err.slice(0, 300)}`);
 }
+J.groqRaw = async body => (await groqFetch(body)).json();
+J.llmText = async prompt => (await J.groqRaw({ model: model(), messages: [{ role: 'user', content: prompt }], temperature: .4 })).choices[0].message.content || '';
 
-J.llmText = async prompt => (await groq({ model: model(), messages: [{ role: 'user', content: prompt }], temperature: 0.4 })).choices[0].message.content || '';
+async function* sse(resp) {
+  const rd = resp.body.getReader(), dec = new TextDecoder(); let buf = '';
+  for (;;) {
+    const { value, done } = await rd.read(); if (done) return;
+    buf += dec.decode(value, { stream: true });
+    let i; while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim(); if (data === '[DONE]') return;
+      try { yield JSON.parse(data); } catch {}
+    }
+  }
+}
+
+function takeSentences(p) {                    // pull finished sentences out of the stream buffer
+  const out = []; let m;
+  while ((m = p.match(/^([\s\S]+?[.!?。…](?=\s|$)|[\s\S]+?\n)/))) { out.push(m[1]); p = p.slice(m[1].length); }
+  if (p.length > 150) { const cut = p.lastIndexOf(' ', 140); if (cut > 60) { out.push(p.slice(0, cut)); p = p.slice(cut); } }
+  return [out.map(s => s.trim()).filter(Boolean), p];
+}
 
 let busy = false;
 async function ask(text) {
-  if (!J.S.settings.key) { J.add('e', 'Add your free Groq API key in ⚙ Settings first.'); openDrawer('settings'); return; }
-  busy = true; status('Thinking…', 'thinking');
+  if (!J.S.settings.key) { J.add('e', 'Add your free Groq API key in Settings first.'); openDrawer('settings'); return; }
+  busy = true; setState('thinking');
   J.S.history.push({ role: 'user', content: text });
   const msgs = [{ role: 'system', content: systemPrompt() }, ...J.S.history.slice(-24)];
   try {
     for (let step = 0; step < 8; step++) {
-      const res = await groq({ model: model(), messages: msgs, tools: JT.toolDefs(J), tool_choice: 'auto', temperature: 0.5, max_completion_tokens: 2048 });
-      const m = res.choices[0].message;
-      if (!m.tool_calls?.length) {
-        const reply = (m.content || '').trim() || 'Done, Sir.';
-        J.S.history.push({ role: 'assistant', content: reply }); J.S.history = J.S.history.slice(-40); J.save();
-        J.add('a', reply); await J.speak(reply); return;
+      const body = { model: model(), messages: msgs, tools: JT.toolDefs(J), tool_choice: 'auto', temperature: .5, max_completion_tokens: 2048, stream: true };
+      if (/gpt-oss/.test(body.model)) body.reasoning_effort = 'low';
+      const resp = await groqFetch(body);
+      let content = '', pending = '', calls = [], inCode = false;
+      for await (const ch of sse(resp)) {
+        if (ch.error) throw new Error(ch.error.message || 'stream error');
+        const d = ch.choices?.[0]?.delta || {};
+        if (d.content) {
+          content += d.content; caption(content);
+          if (!inCode) pending += d.content;
+          if ((content.match(/```/g) || []).length % 2 === 1) { inCode = true; pending = pending.split('```')[0]; } else inCode = false;
+          let s; [s, pending] = takeSentences(pending); s.forEach(x => J.say(x));
+        }
+        for (const tc of d.tool_calls || []) {
+          const c = calls[tc.index ?? calls.length] ||= { id: '', type: 'function', function: { name: '', arguments: '' } };
+          if (tc.id) c.id = tc.id; if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
+        }
       }
-      msgs.push({ role: 'assistant', content: m.content || '', tool_calls: m.tool_calls });
-      for (const c of m.tool_calls) {
+      if (pending.trim() && !inCode) J.say(pending.trim());
+      calls = calls.filter(Boolean);
+      if (!calls.length) {
+        const reply = content.trim() || 'Done, Sir.';
+        if (!content.trim()) J.say(reply);
+        J.S.history.push({ role: 'assistant', content: reply }); J.S.history = J.S.history.slice(-40); J.add('a', reply); caption(reply);
+        return;
+      }
+      msgs.push({ role: 'assistant', content: content || '', tool_calls: calls });
+      for (const c of calls) {
         let args = {}; try { args = JSON.parse(c.function.arguments || '{}'); } catch {}
         J.add('t', `⚙ ${c.function.name}(${JT.clip(JSON.stringify(args), 140)})`);
-        status('Using ' + c.function.name + '…', 'thinking');
+        setState('thinking', 'Using ' + c.function.name.replace(/_/g, ' '));
         const out = await JT.runTool(c.function.name, args, J);
         msgs.push({ role: 'tool', tool_call_id: c.id, content: JT.clip(typeof out === 'string' ? out : JSON.stringify(out), 8000) });
       }
     }
-    J.add('a', 'I hit my step limit on that one, Sir. Tell me how to continue.');
-  } catch (e) { J.add('e', e.message); status('Error — check settings', 'idle'); }
-  finally { busy = false; if (!convo) status('Tap the core to talk', 'idle'); J.save(); }
+    J.say('I hit my step limit on that one, Sir. Tell me how to continue.');
+  } catch (e) { J.add('e', e.message); caption('Something went wrong: ' + e.message.slice(0, 120)); Face.mood('sad'); }
+  finally { busy = false; J.save(); if (!speaking) setState(micOn ? 'listening' : 'idle'); }
 }
 
-/* ── Voice out ──────────────────────────────── */
+/* ── Audio: one context, mic level, speech queue ── */
+let actx, micStream, micAnalyser, micLevel = 0, noise = .01, outAnalyser;
+async function initAudio() {
+  actx ||= new AudioContext(); if (actx.state === 'suspended') await actx.resume();
+  if (!micStream) {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    micAnalyser = actx.createAnalyser(); micAnalyser.fftSize = 1024; actx.createMediaStreamSource(micStream).connect(micAnalyser);
+    outAnalyser = actx.createAnalyser(); outAnalyser.fftSize = 512; outAnalyser.connect(actx.destination);
+    meter();
+  }
+}
+let loudSince = 0;
+function meter() {
+  const b = new Float32Array(micAnalyser.fftSize), o = new Uint8Array(outAnalyser.fftSize);
+  const tick = () => {
+    micAnalyser.getFloatTimeDomainData(b); micLevel = Math.sqrt(b.reduce((a, x) => a + x * x, 0) / b.length);
+    if (!speaking && state !== 'listening') noise = noise * .98 + micLevel * .02;    // learn room noise
+    if (hdPlaying) { outAnalyser.getByteTimeDomainData(o); let m = 0; for (const v of o) m = Math.max(m, Math.abs(v - 128)); Face.talk(Math.min(1, m / 50)); }
+    // barge-in: user talks over JARVIS
+    if (speaking && J.S.settings.barge && micLevel > Math.max(.09, noise * 6)) { if (!loudSince) loudSince = performance.now(); else if (performance.now() - loudSince > 300) { loudSince = 0; J.stopSpeaking(); } } else loudSince = 0;
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
 let voices = [];
 function loadVoices() {
   voices = speechSynthesis.getVoices();
-  const sel = $('#sVoice'); sel.innerHTML = '<option value="">Auto</option>' + voices.map(v => `<option value="${v.name}">${v.name} (${v.lang})</option>`).join('');
-  sel.value = J.S.settings.voice;
+  $('#sVoice').innerHTML = '<option value="">Auto</option>' + voices.map(v => `<option value="${v.name}">${v.name} (${v.lang})</option>`).join('');
+  $('#sVoice').value = J.S.settings.voice;
 }
 if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); }
+const bestVoice = thai => thai ? voices.find(v => /^th/.test(v.lang))
+  : voices.find(v => v.name === J.S.settings.voice) || voices.find(v => /en-GB/.test(v.lang) && /natural|online/i.test(v.name) && /ryan|thomas|george|male/i.test(v.name))
+  || voices.find(v => /Google UK English Male/.test(v.name)) || voices.find(v => /en-GB/.test(v.lang) && /daniel|arthur|male/i.test(v.name)) || voices.find(v => /en-GB/.test(v.lang)) || voices.find(v => /^en/.test(v.lang));
 
-J.speak = text => new Promise(done => {
-  if (!('speechSynthesis' in window)) return done();
-  const clean = String(text).replace(/https?:\/\/\S+/g, 'link').replace(/[*_#`>|]/g, '').slice(0, 1200);
-  const u = new SpeechSynthesisUtterance(clean);
+let HD = null, hdReady = false, hdPlaying = false, speaking = false, queue = [], current = null, drainWaiters = [];
+const cleanForSpeech = t => String(t).replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, 'the link').replace(/[*_#`>|~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
+
+J.say = text => {
+  const clean = cleanForSpeech(text); if (!clean) return;
   const thai = /[฀-๿]/.test(clean);
-  const pick = thai ? voices.find(v => v.lang.startsWith('th'))
-    : voices.find(v => v.name === J.S.settings.voice) || voices.find(v => /en-GB/.test(v.lang) && /male|daniel|arthur|george|ryan/i.test(v.name)) || voices.find(v => /en-GB/.test(v.lang));
-  if (pick) { u.voice = pick; u.lang = pick.lang; } else if (thai) u.lang = 'th-TH';
-  u.rate = +J.S.settings.rate || 1; u.onend = u.onerror = () => done();
-  speechSynthesis.cancel(); status('Speaking…', 'speaking'); speechSynthesis.speak(u);
-});
+  const item = { text: clean, thai };
+  if (hdReady && J.S.settings.hd && !thai) item.audio = HD.synth(clean, J.S.settings.hdVoice, actx).catch(() => null);   // synthesize ahead while earlier lines play
+  queue.push(item); if (!speaking) pump();
+};
+J.speak = text => { J.say(text); return new Promise(r => speaking ? drainWaiters.push(r) : r()); };
+J.stopSpeaking = () => {
+  queue = []; speechSynthesis.cancel();
+  if (current?.stop) try { current.stop(); } catch {}
+};
+async function pump() {
+  speaking = true; setState('speaking');
+  while (queue.length) {
+    const it = queue.shift(); caption(it.text);
+    const buf = it.audio && await it.audio;
+    if (buf) await new Promise(res => {
+      const src = actx.createBufferSource(); src.buffer = buf; src.playbackRate.value = +J.S.settings.rate || 1;
+      src.connect(outAnalyser); current = src; hdPlaying = true; src.onended = () => { hdPlaying = false; Face.talk(0); res(); }; src.start();
+    });
+    else await new Promise(res => {
+      const u = new SpeechSynthesisUtterance(it.text), v = bestVoice(it.thai);
+      if (v) { u.voice = v; u.lang = v.lang; } else if (it.thai) u.lang = 'th-TH';
+      u.rate = +J.S.settings.rate || 1;
+      const pulse = setInterval(() => Face.talk(.35 + Math.random() * .6), 90);
+      u.onend = u.onerror = () => { clearInterval(pulse); Face.talk(0); res(); };
+      current = { stop: () => { speechSynthesis.cancel(); } };
+      speechSynthesis.speak(u);
+      setTimeout(() => { if (!speechSynthesis.speaking && !speechSynthesis.pending) u.onend(); }, 15000 + it.text.length * 120);   // safety for stuck engines
+    });
+  }
+  speaking = false; current = null; Face.talk(0);
+  drainWaiters.splice(0).forEach(r => r());
+  if (!busy) setState(micOn ? 'listening' : 'idle');
+}
 
-/* ── Voice in: mic → silence detection → Groq Whisper (Thai + English) ── */
-let convo = false, stream, ctx, analyser;
-async function listenOnce() {
-  stream = stream || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  ctx = ctx || new AudioContext(); if (ctx.state === 'suspended') await ctx.resume();
-  if (!analyser) { analyser = ctx.createAnalyser(); analyser.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(analyser); }
+/* ── Listening: voice activity → Groq Whisper (Thai + English) ── */
+let micOn = false;
+async function listenOnce(maxWaitMs = 15000) {
   const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
-  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : {}); const chunks = [];
+  const rec = new MediaRecorder(micStream, mime ? { mimeType: mime } : {}); const chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-  const buf = new Float32Array(analyser.fftSize);
-  status(J.S.settings.wake ? 'Listening for "Jarvis"…' : 'Listening…', 'listening');
-  rec.start(250);
-  let heard = false, lastLoud = Date.now(); const t0 = Date.now();
-  await new Promise(res => {
-    const tick = () => {
-      if (!convo) return res();
-      analyser.getFloatTimeDomainData(buf); const rms = Math.sqrt(buf.reduce((a, x) => a + x * x, 0) / buf.length);
-      if (rms > 0.02) { heard = true; lastLoud = Date.now(); }
-      const quiet = Date.now() - lastLoud;
-      if ((heard && quiet > 1300) || Date.now() - t0 > 30000 || (!heard && Date.now() - t0 > 12000)) return res();
-      requestAnimationFrame(tick);
-    };
-    tick();
-  });
+  rec.start(200); setState('listening', J.S.settings.wake ? 'Say "Jarvis…"' : 'Listening');
+  let heard = false, last = Date.now(), loudMs = 0; const t0 = Date.now(); let prev = Date.now();
+  while (micOn && !speaking) {
+    await sleep(40); const nowT = Date.now();
+    if (micLevel > Math.max(.018, noise * 3)) { loudMs += nowT - prev; last = nowT; if (loudMs > 120) heard = true; }
+    prev = nowT;
+    if (heard && nowT - last > 900) break;                              // ~0.9 s pause = end of turn
+    if (nowT - t0 > 30000 || (!heard && nowT - t0 > maxWaitMs)) break;
+  }
   await new Promise(r => { rec.onstop = r; rec.stop(); });
-  if (!heard || !convo) return '';
-  status('Transcribing…', 'thinking');
+  if (!heard || !micOn) return '';
+  setState('thinking', 'Hearing you');
   const fd = new FormData();
-  fd.append('file', new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), rec.mimeType.includes('mp4') ? 'a.mp4' : 'a.webm');
+  fd.append('file', new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), (rec.mimeType || '').includes('mp4') ? 'a.mp4' : 'a.webm');
   fd.append('model', 'whisper-large-v3-turbo'); fd.append('response_format', 'json');
   if (J.S.settings.lang) fd.append('language', J.S.settings.lang);
   const r = await fetch(GROQ + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + J.S.settings.key }, body: fd });
   if (!r.ok) throw new Error('Whisper ' + r.status + ': ' + (await r.text()).slice(0, 200));
   return ((await r.json()).text || '').trim();
 }
+const junk = t => !t || /^(thank you\.?|thanks for watching!?|you|\.|\[.*\])$/i.test(t.trim());
 
 async function conversation() {
-  while (convo) {
+  while (micOn) {
+    if (busy || speaking || confirming) { await sleep(80); continue; }
     try {
       let t = await listenOnce();
-      if (!t || /^(thank you\.?|you|\.)$/i.test(t)) continue;                 // Whisper silence artefacts
+      if (junk(t)) { if (!busy && !speaking) setState('listening'); continue; }
       if (J.S.settings.wake) { if (!/jarvis|จาร์วิส|จาวิส/i.test(t)) continue; t = t.replace(/^\W*(hey\s+)?jarvis[,!.]?\s*/i, '') || 'Yes?'; }
-      if (/^(stop|goodbye|bye|sleep|that'?s all)[.!]?$/i.test(t)) { convo = false; J.speak('Standing by, Sir.'); break; }
-      J.add('u', t); await ask(t);
-    } catch (e) { J.add('e', e.message); convo = false; }
+      if (/^(stop|be quiet|quiet|shut up|enough)[.!]?$/i.test(t)) { J.stopSpeaking(); continue; }
+      if (/^(goodbye|bye|go to sleep|sleep|that'?s all)[.!]?$/i.test(t)) { setMic(false); J.say('Standing by, Sir.'); break; }
+      J.add('u', t); caption('“' + t + '”'); await ask(t);
+    } catch (e) { J.add('e', e.message); await sleep(1500); }
   }
-  status('Tap the core to talk', 'idle');
+}
+function setMic(on) {
+  micOn = on; $('#btnMic').classList.toggle('live', on);
+  if (on) { conversation(); if (!busy && !speaking) setState('listening'); } else if (!busy && !speaking) setState('idle');
 }
 
-$('#orb').onclick = () => {
-  if (!J.S.settings.key) { J.add('e', 'Add your free Groq API key in ⚙ Settings first.'); return openDrawer('settings'); }
-  speechSynthesis.cancel();
-  convo = !convo;
-  if (convo) { if (!busy) conversation(); } else status('Tap the core to talk', 'idle');
+/* ── Confirm by voice, gesture or tap ── */
+let confirming = false, confirmResolve = null;
+J.confirm = async msg => {
+  confirming = true; $('#askText').textContent = msg; $('#ask').hidden = false;
+  const done = new Promise(r => { confirmResolve = r; });
+  $('#askYes').onclick = () => confirmResolve(true); $('#askNo').onclick = () => confirmResolve(false);
+  (async () => {
+    await J.speak(cleanForSpeech(msg.split('\n')[0]) + ' Yes or no?');
+    for (let i = 0; i < 3 && micOn && confirmResolve; i++) {
+      const t = (await listenOnce(8000).catch(() => '')).toLowerCase();
+      if (/\b(yes|yeah|yep|sure|ok|okay|do it|go ahead)\b|ใช่|ได้|โอเค|ตกลง/.test(t)) return confirmResolve?.(true);
+      if (/\b(no|nope|cancel|don'?t|stop)\b|ไม่|ยกเลิก/.test(t)) return confirmResolve?.(false);
+    }
+  })();
+  const ok = await done; confirmResolve = null; confirming = false; $('#ask').hidden = true; setState('thinking'); return ok;
 };
-$('#chat').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t || busy) return; $('#msg').value = ''; J.add('u', t); ask(t); };
 
-/* ── Reminders ──────────────────────────────── */
+/* ── Vision & hands ── */
+let lastAbsent = Date.now(), greeted = false;
+async function startEyes() {
+  if (J.vision?.ready) return J.vision;
+  $('#btnEye').classList.add('on'); setState(state, 'Opening my eyes');
+  try {
+    const { startVision } = await import('./vision.js');
+    J.vision = await startVision(J, { hands: true });
+    Face.recognized(false); setState(micOn ? 'listening' : 'idle');
+    return J.vision;
+  } catch (e) { $('#btnEye').classList.remove('on'); J.add('e', 'Camera: ' + e.message); J.vision = null; }
+}
+function stopEyes() { J.vision?.stop?.(); J.vision = null; $('#btnEye').classList.remove('on'); ['#chipId', '#chipMood', '#chipHand'].forEach(s => $(s).hidden = true); $('#cursor').hidden = true; Face.untrack(); Face.recognized(false); }
+
+const EMO = { happy: '😊 happy', sad: '😔 sad', angry: '😠 angry', surprise: '😮 surprised', fear: '😟 worried', disgust: '😖 uneasy', neutral: '😐 calm' };
+J.onVision = V => {
+  const id = V.identity, known = id && id.name !== 'unknown';
+  $('#chipId').hidden = !V.present; $('#chipId').textContent = known ? `${id.name} ✓` : J.S.faces.length ? 'Unknown face' : 'Face seen';
+  $('#chipId').classList.toggle('ok', !!known); Face.recognized(!!known && V.present);
+  $('#chipMood').hidden = !V.present; $('#chipMood').textContent = EMO[V.emotion] || V.emotion;
+  if (state === 'idle') setState('idle');
+};
+J.onPresence = present => {
+  if (!present) { lastAbsent = Date.now(); return; }
+  if (greeted && Date.now() - lastAbsent > 90000 && !busy && !speaking) setTimeout(() => { const n = J.vision?.identity?.name; J.say(n && n !== 'unknown' ? `Welcome back, ${n}.` : 'Welcome back, Sir.'); }, 1200);
+};
+J.learnFace = async name => {
+  const V = J.vision || await startEyes(); if (!V) return 'I cannot open the camera.';
+  Face.scan(true); setState('thinking', 'Scanning face'); await J.speak('Hold still and look at me.');
+  const r = await V.enroll(name, n => setState('thinking', `Scanning face ${n}/6`));
+  Face.scan(false); setState(micOn ? 'listening' : 'idle'); renderFaces(); return r;
+};
+
+let pinchWas = false, gestureNow = 'None', gestureSince = 0, gestureFired = false;
+const GESTURES = {
+  Open_Palm: ['🖐 mic', () => setMic(!micOn)],
+  Closed_Fist: ['✊ stop', () => J.stopSpeaking()],
+  Thumb_Up: ['👍 yes', () => confirmResolve?.(true)],
+  Thumb_Down: ['👎 no', () => { confirmResolve?.(false); J.stopSpeaking(); }],
+  Victory: ['✌ chat', () => $('#sheet').classList.toggle('open')],
+  ILoveYou: ['🤟', () => { Face.mood('happy'); J.say('Love you too, Sir.'); }],
+  Pointing_Up: ['☝ pointer', null],
+};
+J.onHand = h => {
+  const cur = $('#cursor');
+  if (!h || J.S.settings.hands === false) { cur.hidden = true; $('#chipHand').hidden = true; gestureNow = 'None'; if (J.vision) J.vision.gesture = null; return; }
+  const x = Math.min(1, Math.max(0, (h.x - .15) / .7)) * innerWidth, y = Math.min(1, Math.max(0, (h.y - .15) / .6)) * innerHeight;
+  cur.hidden = false; cur.style.left = x + 'px'; cur.style.top = y + 'px'; cur.classList.toggle('pinch', h.pinch);
+  if (h.pinch && !pinchWas) { const el = document.elementFromPoint(x, y)?.closest('button,label,a,input,select,.grab,[data-tab]'); el?.click(); el?.focus?.(); }
+  pinchWas = h.pinch;
+  if (h.gesture !== gestureNow) { gestureNow = h.gesture; gestureSince = performance.now(); gestureFired = false; }
+  const G = GESTURES[gestureNow];
+  $('#chipHand').hidden = !G; if (G) $('#chipHand').textContent = G[0];
+  if (J.vision) J.vision.gesture = gestureNow;
+  if (G?.[1] && !gestureFired && performance.now() - gestureSince > 700) { gestureFired = true; G[1](); }
+};
+
+/* ── Wake & greeting ── */
+async function wake() {
+  $('#boot').classList.add('gone');
+  try { await initAudio(); } catch (e) { J.add('e', 'Microphone: ' + e.message); }
+  Face.mood('surprised'); setTimeout(() => Face.mood('neutral'), 600);
+  if (J.S.settings.hd) enableHD();
+  if (J.S.settings.vision) await startEyes();
+  const h = new Date().getHours(), part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  if (!J.S.settings.key) { J.say(`${part}. I'm JARVIS. To give me a brain, open settings and paste your free Groq key.`); openDrawer('settings'); greeted = true; return; }
+  let name = null;
+  if (J.vision?.ready && J.S.faces.length) { for (let i = 0; i < 20 && !(J.vision.identity?.name && J.vision.identity.name !== 'unknown'); i++) await sleep(150); name = J.vision.identity?.name; }
+  const mood = J.vision?.present ? J.vision.emotion : null;
+  const extra = mood === 'sad' ? ' You look a little tired. I am here if you need anything.' : mood === 'happy' ? ' Good to see you smiling.' : ' How can I help today?';
+  if (name && name !== 'unknown') J.say(`${part}, ${name}. Welcome back.${extra}`);
+  else if (J.vision?.ready && !J.S.faces.length) J.say(`${part}. I'm JARVIS, your assistant. Say "learn my face" and I will remember you.`);
+  else J.say(`${part}, Sir. JARVIS online.${extra}`);
+  greeted = true;
+  if (micStream) setMic(true);
+}
+$('#btnWake').onclick = wake;
+
+async function enableHD() {
+  try {
+    setState(state, 'Loading natural voice 0%');
+    HD = await import('./voice-hd.js');
+    await HD.loadHD(p => $('#status').textContent = `Loading natural voice ${p}%`);
+    hdReady = true; setState(state);
+  } catch (e) { J.add('e', 'Natural voice unavailable: ' + e.message); J.S.settings.hd = false; $('#sHd').checked = false; J.save(); setState(state); }
+}
+
+/* ── Buttons ── */
+$('#btnMic').onclick = async () => { if (!micStream) await initAudio(); J.stopSpeaking(); setMic(!micOn); };
+$('#face').onclick = () => { if (speaking) J.stopSpeaking(); else $('#btnMic').click(); };
+$('#btnEye').onclick = () => J.vision ? stopEyes() : startEyes();
+$('#btnHand').onclick = () => { J.S.settings.hands = !J.S.settings.hands; $('#sHands').checked = J.S.settings.hands; J.save(); $('#btnHand').classList.toggle('on', J.S.settings.hands); if (J.S.settings.hands && !J.vision) startEyes(); };
+$('#btnChat').onclick = () => $('#sheet').classList.toggle('open');
+document.querySelector('[data-closesheet]').onclick = () => $('#sheet').classList.remove('open');
+$('#chat').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t || busy) return; $('#msg').value = ''; J.add('u', t); J.stopSpeaking(); ask(t); };
+$('#btnLearnFace').onclick = async () => J.add('t', await J.learnFace('Linko'));
+
+/* ── Reminders ── */
 const armed = new Set();
 J.armReminders = () => J.S.reminders.forEach(r => {
   if (armed.has(r.id)) return; armed.add(r.id);
   setTimeout(() => {
-    J.add('a', '⏰ ' + r.message); J.speak('Reminder, Sir: ' + r.message);
+    J.add('a', '⏰ ' + r.message); J.say('Reminder, Sir: ' + r.message);
     try { new Notification('JARVIS', { body: r.message, icon: 'icon.svg' }); } catch {}
     J.S.reminders = J.S.reminders.filter(x => x.id !== r.id); J.save();
   }, Math.max(0, r.at - Date.now()));
 });
 
-/* ── Drawers: settings & brain ──────────────── */
-function openDrawer(id) { document.querySelectorAll('.drawer').forEach(d => d.classList.toggle('open', d.id === id)); if (id === 'brain') renderBrain(); }
+/* ── Drawers ── */
+function openDrawer(id) { document.querySelectorAll('.drawer').forEach(d => d.classList.toggle('open', d.id === id)); if (id === 'brain') renderBrain(); if (id === 'settings') renderFaces(); }
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.drawer').classList.remove('open'));
 $('#btnSettings').onclick = () => openDrawer('settings');
 $('#btnBrain').onclick = () => openDrawer('brain');
 
-const binds = { sKey: 'key', sModel: 'model', sModelCustom: 'modelCustom', sLang: 'lang', sWake: 'wake', sConfirm: 'confirm', sVoice: 'voice', sRate: 'rate', sBridge: 'bridge', sToken: 'token' };
+const binds = { sKey: 'key', sModel: 'model', sModelCustom: 'modelCustom', sVisionModel: 'visionModel', sLang: 'lang', sWake: 'wake', sConfirm: 'confirm', sVoice: 'voice', sRate: 'rate',
+  sHd: 'hd', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
+$('#sHdVoice').innerHTML = Object.entries({ bm_george: 'George (British man)', bm_fable: 'Fable (British man)', am_michael: 'Michael (American man)', af_heart: 'Heart (warm woman)', bf_emma: 'Emma (British woman)' }).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 for (const [id, k] of Object.entries(binds)) {
   const el = $('#' + id); if (el.type === 'checkbox') el.checked = !!J.S.settings[k]; else el.value = J.S.settings[k] ?? '';
-  el.onchange = () => { J.S.settings[k] = el.type === 'checkbox' ? el.checked : el.value.trim(); J.save(); if (k === 'key') loadModels(); };
+  el.onchange = () => {
+    J.S.settings[k] = el.type === 'checkbox' ? el.checked : el.value.trim(); J.save();
+    if (k === 'key') loadModels(); if (k === 'hd' && el.checked && !hdReady) enableHD();
+    if (k === 'hands') $('#btnHand').classList.toggle('on', el.checked);
+  };
 }
+$('#btnHand').classList.toggle('on', J.S.settings.hands !== false);
 async function loadModels() {
   if (!J.S.settings.key) return;
   try {
@@ -198,16 +410,20 @@ async function loadModels() {
     sel.value = J.S.settings.model;
   } catch {}
 }
+function renderFaces() {
+  $('#faceList').innerHTML = J.S.faces.map(f => `<div class="item"><button class="del" data-face="${f.name}">✕</button><b>${f.name}</b> face saved</div>`).join('') || '<p class="empty">No face saved yet.</p>';
+  $('#faceList').querySelectorAll('[data-face]').forEach(b => b.onclick = () => { J.S.faces = J.S.faces.filter(f => f.name !== b.dataset.face); J.save(); renderFaces(); });
+}
 $('#btnTestBridge').onclick = async () => J.add('t', String(await JT.runTool('pc_command', { action: 'info' }, J)));
 $('#btnExport').onclick = () => {
   const data = { ...J.S, settings: { ...J.S.settings, key: '', token: '' } };
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `jarvis-brain-${new Date().toISOString().slice(0, 10)}.json` }); a.click();
+  Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `jarvis-brain-${new Date().toISOString().slice(0, 10)}.json` }).click();
 };
 $('#fImport').onchange = async e => {
-  try { const d = JSON.parse(await e.target.files[0].text()); const keep = J.S.settings; J.S = { ...DEFAULT, ...d, settings: { ...DEFAULT.settings, ...d.settings, key: keep.key, token: keep.token } }; J.save(); J.add('t', 'Brain imported.'); }
+  try { const d = JSON.parse(await e.target.files[0].text()); const keep = J.S.settings; J.S = { ...structuredClone(DEFAULT), ...d, settings: { ...DEFAULT.settings, ...d.settings, key: keep.key, token: keep.token } }; J.save(); J.add('t', 'Brain imported.'); }
   catch (err) { J.add('e', 'Import failed: ' + err.message); }
 };
-$('#btnClear').onclick = () => { J.S.history = []; J.save(); log.innerHTML = ''; };
+$('#btnClear').onclick = () => { J.S.history = []; J.save(); logEl.innerHTML = ''; caption(''); };
 
 let tab = 'memory';
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); renderBrain(); });
@@ -218,12 +434,12 @@ function renderBrain() {
     memory: S.memory.map(m => row('', m.text, 'memory:' + m.id)),
     skills: S.skills.map(s => row(s.name, '', 'skills:' + s.name, s.instruction)),
     tools: S.tools.map(t => row(`${t.name} v${t.version}`, t.description, 'tools:' + t.name, t.code)),
-    links: [...Object.entries(S.webhooks).map(([k, v]) => row('⚡ ' + k, v.description, 'webhooks:' + k)), ...Object.entries(S.connections).map(([k, v]) => row('🔌 ' + k, `${v.description} ${v.base_url}`, 'connections:' + k))],
+    links: [...Object.entries(S.webhooks).map(([k, v]) => row('Webhook ' + k, v.description, 'webhooks:' + k)), ...Object.entries(S.connections).map(([k, v]) => row('API ' + k, `${v.description} ${v.base_url}`, 'connections:' + k))],
     notes: S.notes.map(n => row(n.title, n.tags, 'notes:' + n.id, n.body)),
-    tasks: S.tasks.map(t => row(t.done ? '✓' : '○', `${t.text}${t.due ? ' — ' + t.due : ''}`, 'tasks:' + t.id)),
+    tasks: S.tasks.map(t => row(t.done ? '✓' : '○', `${t.text}${t.due ? ' (' + t.due + ')' : ''}`, 'tasks:' + t.id)),
   };
-  const hint = { memory: 'Say "remember that…"', skills: 'Say "from now on, always…"', tools: 'Say "build a tool that…"', links: 'Say "save my Make webhook …"', notes: 'Say "take a note…"', tasks: 'Say "add a task…"' };
-  $('#brainBody').innerHTML = views[tab].join('') || `<p class="empty">Empty. ${hint[tab]}</p>`;
+  const hint = { memory: 'Say "remember that…"', skills: 'Say "from now on, always…"', tools: 'Say "build a tool that…"', links: 'Say "save my Make webhook…"', notes: 'Say "take a note…"', tasks: 'Say "add a task…"' };
+  $('#brainBody').innerHTML = views[tab].join('') || `<p class="empty">Nothing yet. ${hint[tab]}</p>`;
   $('#brainBody').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     const [k, id] = b.dataset.del.split(/:(.*)/s);
     if (Array.isArray(S[k])) S[k] = S[k].filter(x => (x.id ?? x.name) !== id); else delete S[k][id];
@@ -231,8 +447,7 @@ function renderBrain() {
   });
 }
 
-/* ── Boot ───────────────────────────────────── */
-J.S.history.slice(-10).forEach(m => J.add(m.role === 'user' ? 'u' : 'a', m.content));
-J.armReminders(); loadModels();
-if (!J.S.settings.key) J.add('a', 'Good day, Sir. JARVIS online. Open ⚙ Settings and paste your free Groq key (console.groq.com → API Keys), then tap the core and speak — Thai or English.');
+/* ── Boot ── */
+J.S.history.slice(-12).forEach(m => J.add(m.role === 'user' ? 'u' : 'a', m.content));
+J.armReminders(); loadModels(); renderFaces();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

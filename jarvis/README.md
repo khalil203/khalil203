@@ -4,10 +4,22 @@ Our own voice AI assistant — the main brain for work. Built from scratch, 100%
 
 **Open:** https://khalil203.github.io/khalil203/jarvis/ (phone or laptop, installable as an app)
 
+## Face, eyes and hands
+- **Robot face**: animated eyes that follow you, blink, show moods and move the LED mouth as it talks.
+- **Real-time voice**: streams answers sentence by sentence. Talk over it to interrupt (best with headphones), or make a fist.
+- **Face ID**: say "learn my face". It greets you by name and says "welcome back" when you come back to the screen.
+- **Emotion reading**: reads your facial emotion, mirrors it on its face and softens its tone when you look tired or sad.
+- **Look with camera**: "What am I holding?" or "How do I look?" takes a photo and uses Groq vision AI.
+- **Hand control** (camera hidden, no preview): point and move the cursor · pinch = click · ✋ hold = mic on/off · ✊ = stop talking · 👍/👎 = yes/no · ✌ = chat · 🤟 = love you.
+- **Natural voice** (optional): Kokoro neural voice for English, 90 MB download, one time.
+
+Open-source parts: [Human](https://github.com/vladmandic/human) (MIT) for face, emotion and age · [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache-2.0) for hand gestures · [Kokoro](https://github.com/hexgrad/kokoro) / kokoro-js (Apache-2.0) for the voice · Groq Whisper and LLMs for the brain.
+Face data never leaves the device.
+
 ## Start
 1. Get a free key at [console.groq.com](https://console.groq.com) → API Keys.
 2. Open JARVIS → ⚙ Settings → paste the key.
-3. Tap the glowing core and talk — Thai or English. Tap again to stop.
+3. Tap **Wake JARVIS**, allow mic and camera, and just talk, in Thai or English. Tap the face to stop it talking.
 
 ## What it does
 | Power | Say |
@@ -33,5 +45,5 @@ Paste the printed URL and token into ⚙ Settings → Laptop bridge → Test bri
 Only runs on 127.0.0.1, needs the token, and JARVIS asks before running commands.
 
 ## Files
-`index.html` UI · `app.js` brain, agent loop, voice · `tools.js` tools · `bridge/jarvis_bridge.py` laptop bridge.
+`index.html` UI · `face.js` robot face · `app.js` brain, real-time voice loop · `vision.js` face and hands · `voice-hd.js` neural voice · `tools.js` tools · `bridge/jarvis_bridge.py` laptop bridge.
 Brain data stays in your browser — use ⚙ Export brain to back it up or move it to another device.

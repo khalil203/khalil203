@@ -1,0 +1,106 @@
+/* K.LINKO JARVIS — eyes & hands. Camera runs hidden (no preview).
+   Face: @vladmandic/human (MIT) — detection, face-ID embedding, emotion, age/gender, head pose.
+   Hands: Google MediaPipe GestureRecognizer (Apache-2.0) — gestures + air cursor + pinch-click. */
+const HUMAN = 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/dist/human.esm.js';
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0';
+const GESTURE_MODEL = 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
+const MATCH = 0.55;
+
+export async function startVision(J, { hands = true } = {}) {
+  const V = J.vision = { ready: false, face: null, identity: null, emotion: 'neutral', emotionScore: 0, age: null, gender: null, gesture: null, present: false, error: null };
+  const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
+  video.className = 'hidden-cam';
+  document.body.appendChild(video);
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false });
+  await video.play();
+  V.video = video;
+
+  const { default: Human } = await import(HUMAN);
+  const human = new Human({
+    modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/models/',
+    backend: 'webgl', cacheSensitivity: 0, filter: { enabled: true, equalization: true },
+    face: { enabled: true, detector: { rotation: false, maxDetected: 1, return: false }, mesh: { enabled: true }, iris: { enabled: false },
+            description: { enabled: true }, emotion: { enabled: true }, antispoof: { enabled: false }, liveness: { enabled: false } },
+    body: { enabled: false }, hand: { enabled: false }, object: { enabled: false }, gesture: { enabled: false }, segmentation: { enabled: false },
+  });
+  await human.load(); await human.warmup();
+  V.human = human;
+
+  // ── face loop ~6 fps
+  let lastSeen = 0, wasPresent = false;
+  const faceLoop = async () => {
+    try {
+      const r = await human.detect(video);
+      const f = r.face?.[0];
+      if (f && f.faceScore > .5) {
+        lastSeen = Date.now(); V.present = true; V.face = f;
+        const em = (f.emotion || []).sort((a, b) => b.score - a.score)[0];
+        if (em) { V.emotion = em.emotion; V.emotionScore = +em.score.toFixed(2); }
+        V.age = f.age ? Math.round(f.age) : null; V.gender = f.gender ? `${f.gender} (${Math.round(f.genderScore * 100)}%)` : null;
+        V.pose = f.rotation?.angle ? { yaw: +(f.rotation.angle.yaw * 57.3).toFixed(0), pitch: +(f.rotation.angle.pitch * 57.3).toFixed(0) } : null;
+        if (f.embedding?.length) V.identity = identify(J, f.embedding);
+        const [x, y, w, h] = f.boxRaw; // 0..1, mirrored for the robot's point of view
+        Face.look(-((x + w / 2) * 2 - 1) * 1.3, ((y + h / 2) * 2 - 1) * 1.2);
+      } else if (Date.now() - lastSeen > 2500) { V.present = false; V.face = null; Face.untrack(); }
+      if (V.present !== wasPresent) { wasPresent = V.present; J.onPresence?.(V.present); }
+      J.onVision?.(V);
+    } catch (e) { V.error = e.message; }
+    setTimeout(faceLoop, 160);
+  };
+
+  // ── hand loop ~20 fps
+  if (hands) {
+    try {
+      const { GestureRecognizer, FilesetResolver } = await import(MP + '/vision_bundle.mjs');
+      const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
+      const rec = await GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: GESTURE_MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1 });
+      V.handsReady = true;
+      const handLoop = () => {
+        try {
+          if (J.S.settings.hands !== false && video.readyState >= 2) {
+            const r = rec.recognizeForVideo(video, performance.now());
+            const lm = r.landmarks?.[0], g = r.gestures?.[0]?.[0];
+            if (lm) {
+              const tip = lm[8], thumb = lm[4];
+              const pinch = Math.hypot(tip.x - thumb.x, tip.y - thumb.y) < .045;
+              J.onHand?.({ x: 1 - tip.x, y: tip.y, pinch, gesture: g && g.score > .6 ? g.categoryName : 'None' });
+            } else J.onHand?.(null);
+          }
+        } catch {}
+        setTimeout(handLoop, 50);
+      };
+      handLoop();
+    } catch (e) { V.error = 'hands: ' + e.message; }
+  }
+
+  V.ready = true;
+  faceLoop();
+
+  // ── helpers exposed to tools
+  V.enroll = async (name, onStep) => {
+    const embs = [];
+    for (let i = 0; i < 25 && embs.length < 6; i++) {
+      const r = await human.detect(video); const f = r.face?.[0];
+      if (f?.embedding?.length && f.faceScore > .7) { embs.push(Array.from(f.embedding)); onStep?.(embs.length); }
+      await new Promise(s => setTimeout(s, 250));
+    }
+    if (embs.length < 3) return 'I could not see your face clearly. Face the screen in good light and try again.';
+    J.S.faces = J.S.faces.filter(p => p.name !== name).concat({ name, embs, ts: new Date().toISOString() }); J.save();
+    return `Face learned for ${name} (${embs.length} samples).`;
+  };
+  V.snapshot = (q = .8) => {
+    const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0); return c.toDataURL('image/jpeg', q);
+  };
+  V.stop = () => video.srcObject?.getTracks().forEach(t => t.stop());
+
+  function identify(J, emb) {
+    let best = null;
+    for (const p of J.S.faces) for (const e of p.embs) {
+      const s = human.match.similarity(emb, e);
+      if (!best || s > best.score) best = { name: p.name, score: s };
+    }
+    return best && best.score >= MATCH ? { name: best.name, score: +best.score.toFixed(2) } : (J.S.faces.length ? { name: 'unknown', score: best ? +best.score.toFixed(2) : 0 } : null);
+  }
+  return V;
+}
