@@ -55,7 +55,7 @@
       try {
         const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeddings: embs, live: V.live, real: V.real }), signal: AbortSignal.timeout(30000) });
         if (r.status === 403 || r.status === 429) { say((await r.json().catch(() => ({}))).detail || 'Face not recognised'); return false; }
-        if (r.ok) { const k = await r.json(); say('Opening your brain…'); await J.openWithKey(k.gistId, k.brainKey); return 'reload'; }
+        if (r.ok) { const k = await r.json(); say('Opening your brain…'); await J.openWithKey(k.gistId, k.brainKey, k.raw); return 'reload'; }
       } catch {}
       say('Waking your cloud…'); await sleep(8000);
     }

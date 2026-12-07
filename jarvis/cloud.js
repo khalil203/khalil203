@@ -73,10 +73,10 @@
     return { id, brain: r.brain };
   }
   // New device: open the brain with the key the face vault released (secret gist, no GitHub token needed)
-  J.openWithKey = async (gistId, brainKey) => {
-    const g = await (await fetch('https://api.github.com/gists/' + gistId, { headers: { Accept: 'application/vnd.github+json' } })).json();
-    const f = g.files?.[FILE]; if (!f) throw new Error('Brain not found in the cloud.');
-    const text = f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
+  J.openWithKey = async (gistId, brainKey, raw) => {
+    let text = '';
+    if (raw) { const r = await fetch(raw + FILE + '?t=' + Date.now()); if (r.ok) text = await r.text(); }
+    if (!text) { const g = await (await fetch('https://api.github.com/gists/' + gistId, { headers: { Accept: 'application/vnd.github+json' } })).json(); const f = g.files?.[FILE]; if (!f) throw new Error('Brain not found in the cloud.'); text = f.truncated ? await (await fetch(f.raw_url)).text() : f.content; }
     const { brain } = await open_(text, { brainKey });
     localStorage.setItem('jarvis.bk', brainKey); localStorage.setItem('jarvis.gist', gistId); localStorage.setItem('jarvis.vaultAt', String(Date.now()));
     gistId_(gistId); adopt(brain); return brain;

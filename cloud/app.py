@@ -64,10 +64,10 @@ def human_similarity(a, b, multiplier=25, lo=0.2, hi=0.8):          # same formu
 
 def load_vault():
     if _vault_cache["v"] and time.time() - _vault_cache["t"] < 300: return _vault_cache["v"]
-    req = urllib.request.Request(f"https://api.github.com/gists/{GIST_ID}", headers={"Accept": "application/vnd.github+json", "User-Agent": "jarvis-cloud"})
-    g = json.loads(urllib.request.urlopen(req, timeout=20).read())
-    f = g["files"]["vault.enc.json"]
-    raw = f["content"] if not f.get("truncated") else urllib.request.urlopen(f["raw_url"], timeout=20).read().decode()
+    owner = os.environ.get("JARVIS_GIST_OWNER", "khalil203")            # raw file links are not rate-limited like the API
+    url = f"https://gist.githubusercontent.com/{owner}/{GIST_ID}/raw/vault.enc.json?t={int(time.time())}"
+    try: raw = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "jarvis-cloud"}), timeout=20).read().decode()
+    except Exception: raise HTTPException(503, "Face login is not ready yet. Open JARVIS once on a signed-in device.")
     e = json.loads(raw)
     v = json.loads(_aes().decrypt(base64.b64decode(e["iv"]), base64.b64decode(e["data"]), None))
     _vault_cache.update(t=time.time(), v=v); return v
@@ -103,7 +103,8 @@ def vault_unlock(u: Unlock, request: Request):
     ok = best >= 0.6
     _events.append({"t": now, "ok": ok, "score": best, "ip": ip}); del _events[:-200]
     if not ok: raise HTTPException(403, "Face not recognised.")
-    return {"brainKey": v["brainKey"], "gistId": v["gistId"], "score": best}
+    owner = os.environ.get("JARVIS_GIST_OWNER", "khalil203")
+    return {"brainKey": v["brainKey"], "gistId": v["gistId"], "raw": f"https://gist.githubusercontent.com/{owner}/{v['gistId']}/raw/", "score": best}
 
 @app.get("/vault/events")
 def vault_events(): return _events[-50:]
