@@ -135,7 +135,9 @@
   }
   async function setup() {
     const out = [];
-    for (const [name, f] of [['Hugging Face', setupHf], ['GitHub', setupGithub]]) { try { out.push(await f()); } catch (e) { out.push(`${name}: ${e.message}`); } }
+    if (st().cloudUrl) { try { const h = await (await fetch(st().cloudUrl + '/health', { signal: AbortSignal.timeout(90000) })).json(); out.push(h.ok ? `Cloud server online at ${st().cloudUrl}.` : 'Cloud server not answering yet.'); } catch { out.push('Cloud server is waking up, try again in a minute.'); } }
+    else if (st().hfToken) { try { out.push(await setupHf()); } catch (e) { out.push(/402|PRO/.test(e.message) ? 'Hugging Face now needs a paid PRO plan for servers, so it was skipped.' : 'Hugging Face: ' + e.message); } }
+    try { out.push(await setupGithub()); } catch (e) { out.push('GitHub: ' + e.message); }
     const tok = st().cloudToken || (st().cloudToken = newToken(), J.save(), st().cloudToken);
     out.push(`Oracle (optional, always on 24/7): on your Oracle VM run\ncurl -fsSL ${RAW}oracle-install.sh | sudo bash -s -- ${tok}\nthen paste the address it prints into Cloud computer address.`);
     return out.join('\n\n');
