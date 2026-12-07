@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div id="boot">
@@ -107,13 +107,12 @@
   <label>Brain model
     <select id="sModel">
       <option value="openai/gpt-oss-120b">GPT-OSS 120B (smartest)</option>
-      <option value="llama-3.3-70b-versatile">Llama 3.3 70B (balanced)</option>
-      <option value="moonshotai/kimi-k2-instruct-0905">Kimi K2 (tools)</option>
-      <option value="llama-3.1-8b-instant">Llama 3.1 8B (fastest)</option>
+      <option value="openai/gpt-oss-20b">GPT-OSS 20B (fastest)</option>
+      <option value="qwen/qwen3.8-27b">Qwen 3.8 27B (sees images)</option>
     </select>
   </label>
   <label>Custom model id (optional)<input id="sModelCustom" placeholder="e.g. qwen/qwen3-32b"></label>
-  <label>Vision model<input id="sVisionModel" placeholder="meta-llama/llama-4-scout-17b-16e-instruct"></label>
+  <label>Vision model<input id="sVisionModel" placeholder="qwen/qwen3.8-27b"></label>
 
   <h3>Voice</h3>
   <label>Neural voice<select id="sHdVoice"></select></label>
@@ -152,8 +151,8 @@
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=6"></script>
-<script src="tools.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="core.js?v=7"></script>
+<script src="tools.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

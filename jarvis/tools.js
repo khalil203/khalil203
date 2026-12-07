@@ -210,7 +210,7 @@ const BUILTIN = {
       const V = J.vision; if (!V?.ready) return 'Camera is off. Ask Linko to tap the 👁 button.';
       Face.scan(true);
       try {
-        const res = await J.groqRaw({ model: J.S.settings.visionModel || 'meta-llama/llama-4-scout-17b-16e-instruct', max_completion_tokens: 600,
+        const res = await J.groqRaw({ model: J.S.settings.visionModel || 'qwen/qwen3.8-27b', max_completion_tokens: 600,
           messages: [{ role: 'user', content: [{ type: 'text', text: question + ' Answer briefly.' }, { type: 'image_url', image_url: { url: V.snapshot(.7) } }] }] });
         return res.choices[0].message.content;
       } finally { Face.scan(false); }

@@ -4,7 +4,9 @@ const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const GROQ = 'https://api.groq.com/openai/v1';
 const KEY = 'klinko.jarvis.v1';
-const FALLBACK_MODEL = 'llama-3.3-70b-versatile';
+const FALLBACKS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+let available = null;   // model ids from the key, filled by loadModels
+const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.has(x)));
 
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
@@ -62,11 +64,11 @@ async function groqFetch(body, retry = true) {
   const err = await r.text();
   if (retry && r.status === 400 && /tool_use_failed|failed_generation/.test(err)) return groqFetch(body, false);
   if (retry && r.status === 400 && /reasoning_effort/.test(err)) { const { reasoning_effort, ...b } = body; return groqFetch(b, false); }
-  if (retry && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && body.model !== FALLBACK_MODEL) return groqFetch({ ...body, model: FALLBACK_MODEL }, false);
+  if (retry && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   if (r.status === 429 && retry) {
     const wait = +(err.match(/try again in ([\d.]+)s/) || [])[1] || 5;
     if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); return groqFetch(body, false); }
-    if (body.model !== FALLBACK_MODEL) return groqFetch({ ...body, model: FALLBACK_MODEL }, false);
+    if (nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   }
   throw new Error(`Groq ${r.status}: ${err.slice(0, 300)}`);
 }
@@ -427,8 +429,10 @@ async function loadModels() {
   if (!J.S.settings.key) return;
   try {
     const r = await fetch(GROQ + '/models', { headers: { Authorization: 'Bearer ' + J.S.settings.key } }); if (!r.ok) return;
-    const sel = $('#sModel'), have = new Set([...sel.options].map(o => o.value));
-    (await r.json()).data.filter(m => !/whisper|tts|guard|orpheus|playai/i.test(m.id) && !have.has(m.id)).forEach(m => sel.add(new Option(m.id, m.id)));
+    const sel = $('#sModel'), have = new Set([...sel.options].map(o => o.value)), list = (await r.json()).data;
+    available = new Set(list.map(m => m.id));
+    [...sel.options].forEach(o => { if (!available.has(o.value)) o.remove(); });
+    list.filter(m => !/whisper|tts|guard|orpheus|playai/i.test(m.id) && !have.has(m.id)).forEach(m => sel.add(new Option(m.id, m.id)));
     sel.value = J.S.settings.model;
   } catch {}
 }
