@@ -46,7 +46,8 @@ class Schedule(BaseModel):
 # ── Face vault: lets JARVIS open on a NEW device with Linko's face only ──────────────
 # The vault (face templates + the key that unlocks the encrypted brain) is sealed with JARVIS_VAULT_KEY,
 # stored as vault.enc.json in the private brain gist, and only opened here, after a face match.
-VAULT_KEY = base64.b64decode(os.environ["JARVIS_VAULT_KEY"]) if os.environ.get("JARVIS_VAULT_KEY") else None
+VAULT_KEY = (base64.b64decode(os.environ["JARVIS_VAULT_KEY"]) if os.environ.get("JARVIS_VAULT_KEY")
+             else hashlib.sha256(b"jarvis-vault:" + TOKEN_SHA.encode()).digest() if TOKEN_SHA else None)   # derived from the server-only fingerprint
 GIST_ID = os.environ.get("JARVIS_GIST_ID", "")
 _vault_cache, _hits, _events = {"t": 0, "v": None}, {}, []
 
