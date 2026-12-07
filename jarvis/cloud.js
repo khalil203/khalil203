@@ -74,7 +74,7 @@
       const c = await pull();
       if (c && (c.brain.updatedAt || 0) > (J.S.updatedAt || 0) + 2000) { adopt(c.brain); status('Loaded your newer brain from the cloud.'); J.add('t', 'Brain updated from the cloud.'); }
       else await push();
-    } catch (e) { status('Sync: ' + e.message); }
+    } catch (e) { status('Sync: ' + e.message); J._wrongPass = /Wrong sync passphrase/.test(e.message); try { banner(); } catch {} }
   }
   function adopt(brain) {
     const keepLocal = { bridge: st().bridge, token: st().token };       // laptop-specific
@@ -102,7 +102,7 @@
   const makePhrase = () => [0, 1, 2, 3].map(() => WORDS[rnd(WORDS.length)]).join('-') + '-' + (10 + rnd(90));
   async function createPhrase() {
     const phrase = makePhrase();
-    st().syncPass = phrase; const inp = $('#sSyncPass'); if (inp) inp.value = phrase; J.save(); banner();
+    J._wrongPass = false; st().syncPass = phrase; const inp = $('#sSyncPass'); if (inp) inp.value = phrase; J.save(); banner();
     $('#askText').innerHTML = `<b style="font-size:13px;color:var(--soft)">YOUR RECOVERY PHRASE</b><br><span style="font-size:26px;color:var(--white);letter-spacing:.03em;user-select:all">${phrase}</span><br><br>Write it down or take a screenshot now. You need it to open your JARVIS on another device. Your brain is being saved to the cloud with it.`;
     $('#ask').hidden = false; $('#askYes').textContent = 'I saved it'; $('#askNo').hidden = true;
     $('#askYes').onclick = () => { $('#ask').hidden = true; $('#askYes').textContent = 'Yes'; $('#askNo').hidden = false; };
@@ -111,7 +111,7 @@
   const bar = Object.assign(document.createElement('div'), { id: 'syncBanner', className: 'syncbanner', hidden: true });
   bar.innerHTML = '<span>Your cloud backup needs a recovery phrase.</span> <button type="button">Create my recovery phrase</button>';
   document.body.appendChild(bar); bar.querySelector('button').onclick = createPhrase;
-  function banner() { bar.hidden = !(st().ghToken && !st().syncPass); }
+  function banner() { const need = st().ghToken && (!st().syncPass || J._wrongPass); bar.hidden = !need; bar.querySelector('span').textContent = J._wrongPass ? 'This passphrase does not open your old cloud backup. Make a new recovery phrase to back up this device instead.' : 'Your cloud backup needs a recovery phrase.'; }
   banner(); setInterval(banner, 3000);
   const passRow = $('#sSyncPass')?.closest('.keyrow') || $('#sSyncPass');
   const mk = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Make one for me' });
