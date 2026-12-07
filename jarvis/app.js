@@ -77,7 +77,7 @@ async function groqFetch(body, retry = true) {
     if (E.provider === 'groq' && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   }
   if (E.provider !== 'groq' && retry && r.status === 404) { J.clearModels?.(); const m = await J.pickModel(E.provider).catch(() => null); if (m && m !== body.model && !J.S.settings.modelCustom.trim()) return groqFetch({ ...body, model: m }, false); }
-  if (E.provider !== 'groq' && J.S.settings.key && ([401, 402, 403, 404, 429].includes(r.status) || r.status >= 500)) {        // other brain out of credits / bad key → free Groq
+  if (E.provider !== 'groq' && J.S.settings.key && ([401, 402, 403, 404, 429].includes(r.status) || r.status >= 500 || (r.status === 400 && /thought_signature|function|tool/i.test(err)))) {        // other brain out of credits / bad key → free Groq
     if (!J._fellBack) { J._fellBack = true; J.add('e', `${E.provider} refused (${/credit|quota|billing/i.test(err) ? 'no credits left' : r.status >= 500 ? 'busy right now' : 'error ' + r.status}). Using free Groq instead.`); }
     J.S.settings.provider = 'groq'; const b = { ...body, model: model() }; if (/gpt-oss/.test(b.model)) b.reasoning_effort = 'low'; else delete b.reasoning_effort;
     try { return await groqFetch(b, retry); } finally { J.S.settings.provider = E.provider; }
@@ -133,7 +133,8 @@ async function ask(text) {
         }
         for (const tc of d.tool_calls || []) {
           const c = calls[tc.index ?? calls.length] ||= { id: '', type: 'function', function: { name: '', arguments: '' } };
-          if (tc.id) c.id = tc.id; if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
+          if (tc.id) c.id = tc.id; if (tc.extra_content) c.extra_content = tc.extra_content;   // Gemini thought_signature must be sent back
+          if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
         }
       }
       if (pending.trim() && !inCode) J.say(pending.trim());
