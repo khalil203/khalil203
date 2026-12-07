@@ -137,4 +137,5 @@
     if (!r.ok) throw new Error('Orpheus ' + r.status);
     return ctx.decodeAudioData(await r.arrayBuffer());
   };
+  try { hud(); } catch {}
 })();

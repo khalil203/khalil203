@@ -486,6 +486,7 @@ let bridgeOk = false;
 function hud() {
   const open = J.S.tasks.filter(t => !t.done);
   $('#hudTasks').innerHTML = open.slice(0, 6).map(t => `<li>${esc(t.text)}</li>`).join('') || '<li class="none">Nothing open</li>';
+  if (!J.brainEndpoint) return;
   $('#hudModel').textContent = !J.brainEndpoint().key ? 'No key' : onGroq() ? model().split('/').pop() : J.S.settings.provider;
   $('#hudBridge').textContent = bridgeOk ? 'Linked' : 'Not linked'; $('#hudBridge').classList.toggle('ok', bridgeOk);
   $('#hudMem').textContent = `${J.S.memory.length} facts, ${J.S.skills.length} skills, ${J.S.tools.length} tools`;
