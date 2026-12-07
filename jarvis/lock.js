@@ -69,10 +69,17 @@
       const V = await camera();
       const r = hasFace() ? await scanLocal(V) : await scanRemote(V);
       if (r === 'reload') { sessionStorage.setItem('jarvis.justUnlocked', '1'); return location.reload(); }
-      if (r) { ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(900); return enter(); }
+      if (r) { learn(V); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(900); return enter(); }
       ring.classList.add('bad'); step('face', ['cam']); if (!/not|light|cloud/i.test(msg.textContent)) say('No match. Tap to try again');
     } catch (e) { ring.classList.add('bad'); say(e.message); }
     finally { busy = false; }
+  }
+  // Each successful unlock teaches JARVIS your face in today's light (kept to the newest 24 samples)
+  function learn(V) {
+    try {
+      const me = J.S.faces.find(f => f.name === owner()); if (!me || !V.embedding) return;
+      me.embs = [...me.embs, V.embedding].slice(-24); J.markVaultDirty?.(); J.save();
+    } catch {}
   }
   function enter() { unlocked = true; lockedAt = 0; ring.classList.remove('cam'); if (!gate.dataset.woke) { gate.dataset.woke = '1'; wake(); } else gate.classList.add('gone'); }
   ring.onclick = scan;
