@@ -71,6 +71,7 @@ const cools = () => { try { return JSON.parse(localStorage.getItem(coolKey) || '
 const cool = (p, ms) => { const c = cools(); c[p] = Date.now() + ms; localStorage.setItem(coolKey, JSON.stringify(c)); };
 const untilTomorrow = () => { const d = new Date(); d.setHours(24, 5, 0, 0); return d - Date.now(); };
 async function modelsFor(p) {
+  if (p === 'pollinations') return ['openai'];
   if (p === 'groq') { const first = model(); return [first, ...FALLBACKS.filter(x => x !== first && (!available || available.has(x)))].filter(m => !dayOut().m.includes(m)); }
   if (J.S.settings.provider === p && J.S.settings.modelCustom.trim()) return [J.S.settings.modelCustom.trim()];
   const m = await J.pickModel(p).catch(() => null);
@@ -97,6 +98,8 @@ async function groqFetch(body) {
         const err = await r.text();
         if (attempt === 0 && r.status === 400 && /tool_use_failed|failed_generation/.test(err)) continue;            // malformed tool call: retry once
         if (attempt === 0 && r.status === 400 && /reasoning_effort/.test(err)) { delete b.reasoning_effort; continue; }
+        const bad = err.match(/schema for tool ([\w-]+)/);
+        if (r.status === 400 && bad && b.tools) { (J.badTools ||= new Set()).add(bad[1]); J.add('e', `Tool "${bad[1]}" is broken and was set aside. Ask me to fix it.`); b.tools = b.tools.filter(t => t.function.name !== bad[1]); attempt--; continue; }
         if (r.status === 429) {
           const t = err.match(/try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/) || [], wait = t[0] ? (+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0) : 0;
           if (/per day|TPD|RPD|daily|quota/i.test(err)) { if (p === 'groq') markOut(m); else cool(p, untilTomorrow()); }

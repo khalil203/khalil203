@@ -161,7 +161,7 @@ const BUILTIN = {
       try { new J.AsyncFunction('args', 'ctx', code); } catch (e) { return 'Code does not compile: ' + e.message; }
       if (J.S.settings.confirm && !await J.confirm(`Install new tool "${name}"?\n\n${description}\n\n${clip(code, 1200)}`)) return 'User declined the tool.';
       const old = J.S.tools.find(t => t.name === name);
-      const t = { name, description, parameters: parameters || { type: 'object', properties: {} }, code, version: (old?.version || 0) + 1, ts: now() };
+      const t = { name, description, parameters: cleanSchema(parameters, true), code, version: (old?.version || 0) + 1, ts: now() };
       J.S.tools = J.S.tools.filter(x => x.name !== name).concat(t); J.save();
       return `Tool ${name} v${t.version} installed. Now call it once to test it, and fix it if the result is wrong or empty.`;
     },
@@ -248,8 +248,21 @@ function toolCtx(J) {
   };
 }
 
+const TYPES = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object', 'null']);
+function cleanSchema(x, root = false) {             // repair schemas written by the AI (e.g. "STRING" instead of "string")
+  if (!x || typeof x !== 'object') return root ? { type: 'object', properties: {} } : { type: 'string' };
+  const o = {};
+  let t = typeof x.type === 'string' ? x.type.toLowerCase() : Array.isArray(x.type) ? x.type[0]?.toLowerCase() : undefined;
+  if (root || x.properties) t = 'object';
+  o.type = TYPES.has(t) ? t : 'string';
+  if (typeof x.description === 'string') o.description = x.description;
+  if (Array.isArray(x.enum)) o.enum = x.enum;
+  if (o.type === 'object') { o.properties = {}; for (const [k, v] of Object.entries(x.properties || {})) o.properties[k] = cleanSchema(v); const req = (x.required || []).filter(k => k in o.properties); if (req.length) o.required = req; }
+  if (o.type === 'array') o.items = cleanSchema(x.items || { type: 'string' });
+  return o;
+}
 function toolDefs(J) {
-  const custom = J.S.tools.map(t => ({ type: 'function', function: { name: t.name, description: '[custom] ' + t.description, parameters: t.parameters?.type ? t.parameters : { type: 'object', properties: {} } } }));
+  const custom = J.S.tools.filter(t => !(J.badTools || new Set()).has(t.name)).map(t => ({ type: 'function', function: { name: t.name, description: '[custom] ' + String(t.description).slice(0, 300), parameters: cleanSchema(t.parameters, true) } }));
   return Object.values(BUILTIN).map(b => b.def).concat(custom);
 }
 
@@ -266,4 +279,4 @@ async function runTool(name, args, J) {
   }
 }
 
-window.JT = { toolDefs, runTool, BUILTIN, uid, clip };
+window.JT = { toolDefs, runTool, BUILTIN, uid, clip, cleanSchema };
