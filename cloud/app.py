@@ -1,13 +1,14 @@
 """K.LINKO JARVIS cloud worker — an always-on computer JARVIS can use from anywhere.
 Runs commands, installs tools, keeps scheduled jobs. Same code on Hugging Face Spaces and an Oracle Cloud VM.
 Every call (except /health) needs the X-Jarvis-Token header = env JARVIS_TOKEN."""
-import json, os, secrets, subprocess, threading, time, uuid
+import hashlib, json, os, secrets, subprocess, threading, time, uuid
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 TOKEN = os.environ.get("JARVIS_TOKEN") or secrets.token_urlsafe(24)
+TOKEN_SHA = os.environ.get("JARVIS_TOKEN_SHA256", "").lower()   # store only a fingerprint of the token on the host
 STATE = Path(os.environ.get("JARVIS_STATE", "/data/jarvis-state.json" if Path("/data").is_dir() else "jarvis-state.json"))
 WORK = Path(os.environ.get("JARVIS_WORK", Path.home() / "work")); WORK.mkdir(parents=True, exist_ok=True)
 MAX = 12000
@@ -44,7 +45,9 @@ class Schedule(BaseModel):
 
 @app.middleware("http")
 async def auth(request: Request, call_next):
-    if request.method != "OPTIONS" and request.url.path not in ("/", "/health") and not secrets.compare_digest(request.headers.get("x-jarvis-token", ""), TOKEN):
+    given = request.headers.get("x-jarvis-token", "")
+    ok = secrets.compare_digest(hashlib.sha256(given.encode()).hexdigest(), TOKEN_SHA) if TOKEN_SHA else secrets.compare_digest(given, TOKEN)
+    if request.method != "OPTIONS" and request.url.path not in ("/", "/health") and not ok:
         from fastapi.responses import PlainTextResponse
         return PlainTextResponse("Bad token", status_code=401)
     return await call_next(request)
@@ -88,4 +91,4 @@ def scheduler():
         time.sleep(30)
 
 threading.Thread(target=scheduler, daemon=True).start()
-if not os.environ.get("JARVIS_TOKEN"): print("JARVIS cloud token:", TOKEN, flush=True)
+if not os.environ.get("JARVIS_TOKEN") and not TOKEN_SHA: print("JARVIS cloud token:", TOKEN, flush=True)
