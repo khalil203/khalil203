@@ -10,7 +10,7 @@ const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.h
 
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
-              city: 'Bangkok', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
+              city: 'Bangkok', provider: 'groq', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
   memory: [], notes: [], tasks: [], reminders: [], skills: [], tools: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
 const J = {
@@ -48,6 +48,8 @@ function systemPrompt() {
     `Act, don't ask: use tools whenever they help and chain them. HONESTY RULE: never invent numbers, facts or results. If a tool fails or returns nothing, say so plainly and fix it or explain. Only claim an action happened if a tool result confirms it.`,
     `Self-improvement: when he asks for a new ability or a job repeats, build it with create_tool (it can call other tools as sub-tools via ctx.callTool). If a custom tool fails, read its code and fix it. When he teaches a rule ("from now on", "always", "when I say"), save it with learn_skill. Save durable facts with remember.`,
     `Connect outside services via saved Make.com webhooks (webhook_call), else http_request with a saved connection.`,
+    `Other AIs you can consult with ask_ai: ${['openaiKey:chatgpt', 'anthropicKey:claude', 'geminiKey:gemini'].filter(x => S.settings[x.split(':')[0]]).map(x => x.split(':')[1]).join(', ') || 'none connected yet'}. Use them for second opinions, long documents or hard code. GitHub: ${S.settings.ghToken ? 'connected (github tool)' : 'not connected'}.`,
+    S.settings.ghToken ? `Self-upgrade: you can improve your own app. Workflow: self_read_file with find= to locate code → self_patch_file with a small exact edit → say it will be live in about a minute → reload_app when he agrees. Never rewrite whole files. If something breaks, self_undo_last_change.` : '',
     `Now: ${new Date().toString()}. ${seen} Laptop bridge: ${bridgeOk ? 'linked' : 'NOT CONNECTED. You have NO laptop access right now. If asked, say it is not connected and that he must run jarvis_bridge.py on the laptop'}.`,
     S.skills.length ? `\n# Learned skills (follow these)\n${S.skills.map(s => `- ${s.name}: ${s.instruction}`).join('\n')}` : '',
     S.memory.length ? `\n# Memory\n${S.memory.slice(-80).map(m => `- ${m.text}`).join('\n')}` : '',
@@ -57,23 +59,27 @@ function systemPrompt() {
   ].join('\n');
 }
 const model = () => J.S.settings.modelCustom.trim() || J.S.settings.model;
+const onGroq = () => (J.S.settings.provider || 'groq') === 'groq';
+const brainModel = async () => onGroq() ? model() : (J.S.settings.modelCustom.trim() || await J.pickModel(J.S.settings.provider));
 
 async function groqFetch(body, retry = true) {
-  const r = await fetch(GROQ + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + J.S.settings.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const E = J.brainEndpoint();
+  if (!E.key) throw new Error(`No API key for ${E.provider}. Add it in Settings.`);
+  const r = await fetch(E.base + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + E.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (r.ok) return r;
   const err = await r.text();
   if (retry && r.status === 400 && /tool_use_failed|failed_generation/.test(err)) return groqFetch(body, false);
   if (retry && r.status === 400 && /reasoning_effort/.test(err)) { const { reasoning_effort, ...b } = body; return groqFetch(b, false); }
-  if (retry && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
+  if (retry && E.provider === 'groq' && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   if (r.status === 429 && retry) {
     const wait = +(err.match(/try again in ([\d.]+)s/) || [])[1] || 5;
     if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); setState(state); return groqFetch(body, false); }
-    if (nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
+    if (E.provider === 'groq' && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   }
-  throw new Error(`Groq ${r.status}: ${err.slice(0, 300)}`);
+  throw new Error(`${E.provider} ${r.status}: ${err.slice(0, 300)}`);
 }
 J.groqRaw = async body => (await groqFetch(body)).json();
-J.llmText = async prompt => (await J.groqRaw({ model: model(), messages: [{ role: 'user', content: prompt }], temperature: .4 })).choices[0].message.content || '';
+J.llmText = async prompt => (await J.groqRaw({ model: await brainModel(), messages: [{ role: 'user', content: prompt }], temperature: .4 })).choices[0].message.content || '';
 
 async function* sse(resp) {
   const rd = resp.body.getReader(), dec = new TextDecoder(); let buf = '';
@@ -105,7 +111,7 @@ async function ask(text) {
   try {
     for (let step = 0, glitches = 0; step < 8; step++) {
       try {
-      const body = { model: model(), messages: msgs, tools: JT.toolDefs(J), tool_choice: 'auto', temperature: .5, max_completion_tokens: 2048, stream: true };
+      const body = { model: await brainModel(), messages: msgs, tools: JT.toolDefs(J), tool_choice: 'auto', temperature: .5, max_completion_tokens: 2048, stream: true };
       if (/gpt-oss/.test(body.model)) body.reasoning_effort = 'low';
       const resp = await groqFetch(body);
       let content = '', pending = '', calls = [], inCode = false;
@@ -192,7 +198,9 @@ J.say = text => {
   const clean = cleanForSpeech(text); if (!clean) return;
   const thai = /[฀-๿]/.test(clean);
   const item = { text: clean, thai };
-  if (hdReady && J.S.settings.hd && !thai) item.audio = HD.synth(clean, J.S.settings.hdVoice, actx).catch(() => null);   // synthesize ahead while earlier lines play
+  const eng = J.S.settings.voiceEngine;
+  if (!thai && eng === 'orpheus' && J.S.settings.key) item.audio = J.orpheus(clean, actx).catch(() => null);
+  else if (!thai && eng === 'kokoro' && hdReady) item.audio = HD.synth(clean, J.S.settings.hdVoice, actx).catch(() => null);   // synthesize ahead while earlier lines play
   queue.push(item); if (!speaking) pump();
 };
 J.speak = text => { J.say(text); return new Promise(r => speaking ? drainWaiters.push(r) : r()); };
@@ -356,7 +364,7 @@ async function wake() {
   $('#boot').classList.add('gone');
   try { await initAudio(); } catch (e) { J.add('e', 'Microphone: ' + e.message); }
   Face.mood('surprised'); setTimeout(() => Face.mood('neutral'), 600);
-  if (J.S.settings.hd) enableHD();
+  if (J.S.settings.voiceEngine === 'kokoro') enableHD();
   JT.runTool('pc_command', { action: 'info' }, J).then(r => { bridgeOk = /^Connected/.test(String(r)); hud(); });
   if (J.S.settings.vision) await startEyes();
   const h = new Date().getHours(), part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -379,7 +387,7 @@ async function enableHD() {
     HD = await import('./voice-hd.js');
     await HD.loadHD(p => $('#status').textContent = `Loading natural voice ${p}%`);
     hdReady = true; setState(state);
-  } catch (e) { J.add('e', 'Natural voice unavailable: ' + e.message); J.S.settings.hd = false; $('#sHd').checked = false; J.save(); setState(state); }
+  } catch (e) { J.add('e', 'Natural voice unavailable: ' + e.message); J.S.settings.voiceEngine = 'device'; $('#sVoiceEngine').value = 'device'; J.save(); setState(state); }
 }
 
 /* ── Buttons ── */
@@ -414,13 +422,13 @@ $('#btnSettings').onclick = () => openDrawer('settings');
 $('#btnBrain').onclick = () => openDrawer('brain');
 
 const binds = { sKey: 'key', sModel: 'model', sModelCustom: 'modelCustom', sVisionModel: 'visionModel', sLang: 'lang', sWake: 'wake', sConfirm: 'confirm', sVoice: 'voice', sRate: 'rate',
-  sCity: 'city', sHd: 'hd', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
+  sCity: 'city', sVoiceEngine: 'voiceEngine', sOrpheusVoice: 'orpheusVoice', sProvider: 'provider', sOpenai: 'openaiKey', sAnthropic: 'anthropicKey', sGemini: 'geminiKey', sGh: 'ghToken', sGhRepo: 'ghRepo', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
 $('#sHdVoice').innerHTML = Object.entries({ bm_george: 'George (British man)', bm_fable: 'Fable (British man)', am_michael: 'Michael (American man)', af_heart: 'Heart (warm woman)', bf_emma: 'Emma (British woman)' }).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 for (const [id, k] of Object.entries(binds)) {
   const el = $('#' + id); if (el.type === 'checkbox') el.checked = !!J.S.settings[k]; else el.value = J.S.settings[k] ?? '';
   el.onchange = () => {
     J.S.settings[k] = el.type === 'checkbox' ? el.checked : el.value.trim(); J.save();
-    if (k === 'key') loadModels(); if (k === 'city') weather(); if (k === 'model' || k === 'modelCustom' || k === 'bridge') hud(); if (k === 'hd' && el.checked && !hdReady) enableHD();
+    if (k === 'key') loadModels(); if (k === 'city') weather(); if (k === 'model' || k === 'modelCustom' || k === 'bridge') hud(); if (k === 'voiceEngine' && el.value === 'kokoro' && !hdReady) enableHD(); if (k === 'provider') hud();
     if (k === 'hands') $('#btnHand').classList.toggle('on', el.checked);
   };
 }
@@ -478,7 +486,7 @@ let bridgeOk = false;
 function hud() {
   const open = J.S.tasks.filter(t => !t.done);
   $('#hudTasks').innerHTML = open.slice(0, 6).map(t => `<li>${esc(t.text)}</li>`).join('') || '<li class="none">Nothing open</li>';
-  $('#hudModel').textContent = J.S.settings.key ? model().split('/').pop() : 'No key';
+  $('#hudModel').textContent = !J.brainEndpoint().key ? 'No key' : onGroq() ? model().split('/').pop() : J.S.settings.provider;
   $('#hudBridge').textContent = bridgeOk ? 'Linked' : 'Not linked'; $('#hudBridge').classList.toggle('ok', bridgeOk);
   $('#hudMem').textContent = `${J.S.memory.length} facts, ${J.S.skills.length} skills, ${J.S.tools.length} tools`;
 }

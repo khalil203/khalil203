@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <div id="boot">
@@ -96,11 +96,26 @@
     <select id="sLang"><option value="">Auto (Thai and English)</option><option value="en">English</option><option value="th">Thai</option></select>
   </label>
   <label>Weather city<input id="sCity" placeholder="Bangkok"></label>
-  <label class="row"><input id="sHd" type="checkbox"> Natural voice for English (90 MB download, one time)</label>
+  <label>Voice
+    <select id="sVoiceEngine"><option value="orpheus">Orpheus (most natural, needs internet)</option><option value="kokoro">Kokoro (downloads 90 MB, private)</option><option value="device">Device voice</option></select>
+  </label>
+  <label>Orpheus voice
+    <select id="sOrpheusVoice"><option value="daniel">Daniel (man)</option><option value="troy">Troy (man)</option><option value="austin">Austin (man)</option><option value="autumn">Autumn (woman)</option><option value="diana">Diana (woman)</option><option value="hannah">Hannah (woman)</option></select>
+  </label>
   <label class="row"><input id="sVision" type="checkbox"> Camera on at start (hidden, no preview)</label>
   <label class="row"><input id="sHands" type="checkbox"> Hand control</label>
   <div id="faceList"></div>
   <button id="btnLearnFace" type="button">Learn my face</button>
+
+  <h3>Connections</h3>
+  <label>Main brain
+    <select id="sProvider"><option value="groq">Groq (free)</option><option value="openai">ChatGPT (OpenAI API key)</option><option value="gemini">Gemini (Google AI key)</option></select>
+  </label>
+  <label>ChatGPT: OpenAI API key<input id="sOpenai" type="password" placeholder="sk-..."></label>
+  <label>Claude: Anthropic API key<input id="sAnthropic" type="password" placeholder="sk-ant-..."></label>
+  <label>Gemini: Google AI Studio key (free tier)<input id="sGemini" type="password" placeholder="AIza..."></label>
+  <label>GitHub token (lets JARVIS use GitHub and upgrade itself)<input id="sGh" type="password" placeholder="github_pat_..."></label>
+  <label>JARVIS repo<input id="sGhRepo" placeholder="khalil203/khalil203"></label>
 
   <details>
   <summary>Advanced</summary>
@@ -115,7 +130,7 @@
   <label>Vision model<input id="sVisionModel" placeholder="qwen/qwen3.8-27b"></label>
 
   <h3>Voice</h3>
-  <label>Neural voice<select id="sHdVoice"></select></label>
+  <label>Kokoro voice<select id="sHdVoice"></select></label>
   <label>Device voice (Thai and fallback)<select id="sVoice"></select></label>
   <label>Speech speed<input id="sRate" type="range" min="0.7" max="1.5" step="0.05"></label>
   <label class="row"><input id="sBarge" type="checkbox"> Let me interrupt by talking (best with headphones)</label>
@@ -151,8 +166,9 @@
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=9"></script>
-<script src="tools.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="core.js?v=10"></script>
+<script src="tools.js?v=10"></script>
+<script src="ext.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
