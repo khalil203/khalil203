@@ -10,6 +10,7 @@
     openai: { base: 'https://api.openai.com/v1', key: 'openaiKey', prefer: [/^gpt-\d+(\.\d+)?$/, /^gpt-\d+(\.\d+)?-mini$/, /^gpt-/] },
     cerebras: { base: 'https://api.cerebras.ai/v1', key: 'cerebrasKey', prefer: [/^gpt-oss-120b$/, /qwen.*235b/i, /llama-?3\.3-70b/i, /llama/i] },
     openrouter: { base: 'https://openrouter.ai/api/v1', key: 'openrouterKey' },
+    mistral: { base: 'https://api.mistral.ai/v1', key: 'mistralKey', prefer: [/^mistral-large-latest$/, /^mistral-medium-latest$/, /^mistral-small-latest$/] },
     local: { base: '', key: null, prefer: [/gpt-oss/, /qwen3/, /llama3\.[123]/, /mistral|gemma/] },
     gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: 'geminiKey', prefer: [/^gemini-flash-latest$/, /^gemini-[\d.]+-flash$/, /^gemini-pro-latest$/] },
   };
@@ -53,7 +54,7 @@
   };
   const has = p => p === 'pollinations' || (p === 'local' ? J.S.settings.localAI : !!J.S.settings[PROVIDERS[p]?.key]);
   J.chain = () => {
-    const auto = ['groq', 'cerebras', 'gemini', 'openrouter', 'local', 'openai', 'pollinations'];
+    const auto = ['groq', 'cerebras', 'mistral', 'gemini', 'openrouter', 'local', 'openai', 'pollinations'];
     const first = J.S.settings.provider && J.S.settings.provider !== 'auto' ? [J.S.settings.provider] : [];
     return [...new Set([...first, ...auto])].filter(has);
   };
@@ -181,6 +182,8 @@
     sGemini: async v => (await fetch('https://generativelanguage.googleapis.com/v1beta/openai/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
     sAnthropic: async v => (await fetch('https://api.anthropic.com/v1/models', { headers: { ...claudeHeaders(), 'x-api-key': v } })).ok,
     sCerebras: async v => (await fetch('https://api.cerebras.ai/v1/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
+    sMistral: async v => (await fetch('https://api.mistral.ai/v1/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
+    sHf: async v => (await fetch('https://huggingface.co/api/whoami-v2', { headers: { Authorization: 'Bearer ' + v } })).ok,
     sOpenrouter: async v => (await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: 'Bearer ' + v } })).ok,
     sLocalUrl: async () => !!(await pickModel('local').catch(() => null)),
     sGh: async v => (await fetch('https://api.github.com/user', { headers: { Authorization: 'Bearer ' + v } })).ok,

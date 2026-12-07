@@ -54,3 +54,11 @@ Brain data stays in your browser — use ⚙ Export brain to back it up or move 
   [download here](https://github.com/khalil203/khalil203/releases/tag/jarvis-desktop).
   Mac first launch: right-click JARVIS → Open (it is not signed by Apple). Runs in the menu bar; Cmd+Shift+J shows it.
 - **Folders in the browser** (Chrome/Edge on Mac/Windows): Menu → Connect a folder. JARVIS can then list, read, write and search files there.
+
+## Cloud (no computer needed)
+- **Brain sync**: Settings → Cloud → GitHub token + passphrase. Your whole brain is encrypted (AES-256) into a private GitHub Gist and follows you to any device. New device: boot screen → "Restore my JARVIS from the cloud".
+- **Cloud computers** (Settings → Cloud → Set up my cloud computers):
+  - Hugging Face Space: always-on server (sleeps after ~2 idle days; JARVIS and the GitHub worker keep it awake).
+  - GitHub Actions: private repo `jarvis-cloud`, fresh Ubuntu with sudo for installs and long jobs, hourly schedules.
+  - Oracle Cloud Always Free VM (optional, 24/7): `cloud/oracle-install.sh`.
+- **Free AI chain**: Groq → Cerebras → Mistral → Gemini → OpenRouter free → keyless backup, switching automatically when one runs out.

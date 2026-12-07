@@ -103,3 +103,8 @@ main{grid-area:mid;display:flex;flex-direction:column;align-items:center;justify
 .keyrow{display:flex;gap:6px;margin-top:4px}.keyrow input{margin-top:0!important;flex:1;min-width:0}
 .keyrow button{flex:none;border-color:var(--ice)}
 .keymsg{margin:4px 0 0;font-size:14px;color:var(--soft);min-height:1em}.keymsg.ok{color:#a0ffdc}.keymsg.bad{color:var(--alert)}
+
+.restore{width:min(340px,100%);color:var(--soft);font-size:15px;text-align:center}
+.restore summary{cursor:pointer;color:var(--ice)}
+.restore input{display:block;width:100%;margin:8px 0;background:transparent;border:1px solid var(--line);color:var(--white);padding:10px;font:inherit;text-align:center}
+#restoreMsg{min-height:1.2em;margin:6px 0 0}

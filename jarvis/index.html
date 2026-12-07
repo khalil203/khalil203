@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <div id="boot">
@@ -25,6 +25,13 @@
     <input id="bootKey" type="password" placeholder="gsk_..." autocomplete="off">
     <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Get a free key</a>
   </form>
+  <details id="restore" class="restore">
+    <summary>Restore my JARVIS from the cloud</summary>
+    <input id="restoreGh" type="password" placeholder="GitHub token (ghp_...)" autocomplete="off">
+    <input id="restorePass" type="password" placeholder="Sync passphrase" autocomplete="off">
+    <button id="btnRestore" type="button">Restore</button>
+    <p id="restoreMsg"></p>
+  </details>
   <button id="btnWake">Begin</button>
 </div>
 
@@ -120,12 +127,20 @@
   </label>
   <label>Cerebras key (free, 1 million tokens a day)<input id="sCerebras" type="password" placeholder="csk-..."></label>
   <label>OpenRouter key (free models)<input id="sOpenrouter" type="password" placeholder="sk-or-..."></label>
+  <label>Mistral key (free Experiment plan)<input id="sMistral" type="password" placeholder="..."></label>
   <label class="row"><input id="sLocal" type="checkbox"> Local AI on this computer (Ollama, unlimited)</label>
   <label>Local AI address (leave empty in the desktop app)<input id="sLocalUrl" placeholder="http://localhost:11434/v1"></label>
   <label>ChatGPT: OpenAI API key<input id="sOpenai" type="password" placeholder="sk-..."></label>
   <label>Claude: Anthropic API key<input id="sAnthropic" type="password" placeholder="sk-ant-..."></label>
   <label>Gemini: Google AI Studio key (free tier)<input id="sGemini" type="password" placeholder="AIza..."></label>
-  <label>GitHub token (lets JARVIS use GitHub and upgrade itself)<input id="sGh" type="password" placeholder="github_pat_..."></label>
+  <h3>Cloud</h3>
+  <label>GitHub token: cloud sync, cloud computer, self-upgrade (<a href="https://github.com/settings/tokens/new?scopes=repo,workflow,gist&amp;description=JARVIS" target="_blank" rel="noopener">create one</a>)<input id="sGh" type="password" placeholder="ghp_..."></label>
+  <label>Sync passphrase (encrypts your brain in the cloud; remember it)<input id="sSyncPass" type="password" placeholder="a sentence only you know"></label>
+  <p id="syncStatus" class="keymsg"></p>
+  <label>Hugging Face token (free always-on cloud computer, <a href="https://huggingface.co/settings/tokens/new?tokenType=write" target="_blank" rel="noopener">create one</a>)<input id="sHf" type="password" placeholder="hf_..."></label>
+  <label>Cloud computer address (filled in automatically)<input id="sCloudUrl" placeholder="https://...hf.space"></label>
+  <label>Cloud computer token<input id="sCloudToken" type="password"></label>
+  <button id="btnCloudSetup" type="button">Set up my cloud computers</button>
   <label>JARVIS repo<input id="sGhRepo" placeholder="khalil203/khalil203"></label>
 
   <details>
@@ -177,10 +192,11 @@
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=23"></script>
-<script src="tools.js?v=23"></script>
-<script src="app.js?v=23"></script>
-<script src="ext.js?v=23"></script>
-<script src="files.js?v=23"></script>
+<script src="core.js?v=24"></script>
+<script src="tools.js?v=24"></script>
+<script src="app.js?v=24"></script>
+<script src="ext.js?v=24"></script>
+<script src="files.js?v=24"></script>
+<script src="cloud.js?v=24"></script>
 </body>
 </html>

@@ -13,13 +13,13 @@ const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.h
 
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
-              city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
+              city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', mistralKey: '', syncPass: '', hfToken: '', cloudUrl: '', cloudToken: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
   memory: [], notes: [], tasks: [], reminders: [], skills: [], tools: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
 const J = {
   S: (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s ? { ...structuredClone(DEFAULT), ...s, settings: { ...DEFAULT.settings, ...s.settings } } : structuredClone(DEFAULT); } catch { return structuredClone(DEFAULT); } })(),
   AsyncFunction: Object.getPrototypeOf(async function () {}).constructor,
-  save() { localStorage.setItem(KEY, JSON.stringify(J.S)); if ($('#brain').classList.contains('open')) renderBrain(); try { hud(); } catch {} },
+  save() { J.S.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(J.S)); J.onSaved?.(); if ($('#brain').classList.contains('open')) renderBrain(); try { hud(); } catch {} },
 };
 window.J = J;
 
@@ -50,6 +50,7 @@ function systemPrompt() {
     `Read the room: if he looks sad, tired or angry, be gentle and supportive; if happy, match his energy. Do not mention the camera reading unless it helps.`,
     `Act, don't ask: use tools whenever they help and chain them. HONESTY RULE: never invent numbers, facts or results. If a tool fails or returns nothing, say so plainly and fix it or explain. Only claim an action happened if a tool result confirms it.`,
     `Self-improvement: when he asks for a new ability or a job repeats, build it with create_tool (it can call other tools as sub-tools via ctx.callTool). If a custom tool fails, read its code and fix it. When he teaches a rule ("from now on", "always", "when I say"), save it with learn_skill. Save durable facts with remember.`,
+    `You have free cloud computers (cloud_run, cloud_schedule): use them to install tools, run code and do recurring jobs even when Linko's devices are off. Linko does not own a computer; never assume a laptop.`,
     `Connect outside services via saved Make.com webhooks (webhook_call), else http_request with a saved connection.`,
     `Other AIs you can consult with ask_ai: ${['openaiKey:chatgpt', 'anthropicKey:claude', 'geminiKey:gemini'].filter(x => S.settings[x.split(':')[0]]).map(x => x.split(':')[1]).join(', ') || 'none connected yet'}. Use them for second opinions, long documents or hard code. GitHub: ${S.settings.ghToken ? 'connected (github tool)' : 'not connected'}.`,
     S.settings.ghToken ? `Self-upgrade: you can improve your own app. Workflow: self_read_file with find= to locate code → self_patch_file with a small exact edit → say it will be live in about a minute → reload_app when he agrees. Never rewrite whole files. If something breaks, self_undo_last_change.` : '',
@@ -141,6 +142,7 @@ function takeSentences(p) {                    // pull finished sentences out of
 }
 
 const TOOL_GROUPS = [
+  [/cloud|server|install|schedul|every (day|hour|morning|week)|daily|hourly|backup|sync|ffmpeg|script|python|run |job|while i.?m away|ติดตั้ง|ทุกวัน/i, ['cloud_run', 'cloud_result', 'cloud_schedule', 'cloud_status', 'cloud_setup', 'cloud_sync_now']],
   [/news|ข่าว/i, ['get_news']],
   [/forget|delete|remove|note|ลบ|โน้ต|จด/i, ['forget', 'note_list', 'note_delete', 'note_save']],
   [/webhook|make\.com|\bmake\b|automat|post|publish|line|crm|sheet|api|connect|โพสต์|เชื่อม/i, ['webhook_save', 'webhook_call', 'connection_save', 'http_request']],
@@ -484,7 +486,7 @@ $('#btnSettings').onclick = () => openDrawer('settings');
 $('#btnBrain').onclick = () => openDrawer('brain');
 
 const binds = { sKey: 'key', sModel: 'model', sModelCustom: 'modelCustom', sVisionModel: 'visionModel', sLang: 'lang', sWake: 'wake', sConfirm: 'confirm', sVoice: 'voice', sRate: 'rate',
-  sCity: 'city', sVoiceEngine: 'voiceEngine', sOrpheusVoice: 'orpheusVoice', sProvider: 'provider', sCerebras: 'cerebrasKey', sOpenrouter: 'openrouterKey', sLocal: 'localAI', sLocalUrl: 'localUrl', sOpenai: 'openaiKey', sAnthropic: 'anthropicKey', sGemini: 'geminiKey', sGh: 'ghToken', sGhRepo: 'ghRepo', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
+  sCity: 'city', sVoiceEngine: 'voiceEngine', sOrpheusVoice: 'orpheusVoice', sProvider: 'provider', sCerebras: 'cerebrasKey', sMistral: 'mistralKey', sSyncPass: 'syncPass', sHf: 'hfToken', sCloudUrl: 'cloudUrl', sCloudToken: 'cloudToken', sOpenrouter: 'openrouterKey', sLocal: 'localAI', sLocalUrl: 'localUrl', sOpenai: 'openaiKey', sAnthropic: 'anthropicKey', sGemini: 'geminiKey', sGh: 'ghToken', sGhRepo: 'ghRepo', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
 $('#sHdVoice').innerHTML = Object.entries({ bm_george: 'George (British man)', bm_fable: 'Fable (British man)', am_michael: 'Michael (American man)', af_heart: 'Heart (warm woman)', bf_emma: 'Emma (British woman)' }).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 for (const [id, k] of Object.entries(binds)) {
   const el = $('#' + id); if (el.type === 'checkbox') el.checked = !!J.S.settings[k]; else el.value = J.S.settings[k] ?? '';
