@@ -34,7 +34,9 @@ const BUILTIN = {
       const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(location))).json();
       const p = g.results?.[0]; if (!p) return 'Place not found: ' + location;
       const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=3`)).json();
-      return { place: `${p.name}, ${p.country}`, current: w.current, daily: w.daily, codes: 'WMO weather codes' };
+      if (w.current) return { place: `${p.name}, ${p.country}`, current: w.current, daily: w.daily, codes: 'WMO weather codes' };
+      const f = await (await fetch(`https://wttr.in/${encodeURIComponent(location)}?format=j1`)).json(), c = f.current_condition[0];   // fallback source
+      return { place: `${p.name}, ${p.country}`, current: { temperature_2m: +c.temp_C, apparent_temperature: +c.FeelsLikeC, relative_humidity_2m: +c.humidity, description: c.weatherDesc[0].value }, daily: f.weather?.map(d => ({ date: d.date, max: d.maxtempC, min: d.mintempC })) };
     },
   },
   web_search: {

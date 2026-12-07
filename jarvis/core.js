@@ -8,9 +8,9 @@
   const GA = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), a = i * GA; pts.push([Math.cos(a) * r, y, Math.sin(a) * r, Math.random()]); }
   const MOOD = {        // speed, spread, hue shift, brightness
-    sleeping:  { spd: .08, amp: .02, warm: 0,  lum: .35 },
-    idle:      { spd: .25, amp: .04, warm: 0,  lum: .75 },
-    neutral:   { spd: .25, amp: .04, warm: 0,  lum: .75 },
+    sleeping:  { spd: .1,  amp: .02, warm: 0,  lum: .6 },
+    idle:      { spd: .25, amp: .04, warm: 0,  lum: .9 },
+    neutral:   { spd: .25, amp: .04, warm: 0,  lum: .9 },
     listening: { spd: .35, amp: .07, warm: 0,  lum: 1 },
     thinking:  { spd: 1.6, amp: .1,  warm: 0,  lum: .95 },
     speaking:  { spd: .4,  amp: .05, warm: 0,  lum: 1 },
@@ -23,7 +23,7 @@
   let moodName = 'sleeping', talkT = 0, scanning = false, recog = false, rot = 0, t = 0, tracked = false;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const size = () => { const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); cv.width = r.width * d; cv.height = r.height * d; };
-  addEventListener('resize', size); size();
+  new ResizeObserver(size).observe(cv); size();
 
   const col = (a, warm) => warm > 0 ? `rgba(${127 + warm * 128 | 0},${233 - warm * 60 | 0},${255 - warm * 160 | 0},${a})` : `rgba(${127 + warm * 60 | 0},${233 + warm * 40 | 0},255,${a})`;
 
@@ -33,7 +33,7 @@
     for (const p of ['spd', 'amp', 'warm', 'lum', 'tx', 'ty']) cur[p] += (tgt[p] - cur[p]) * k;
     cur.talk += (talkT - cur.talk) * Math.min(1, dt * 16);
     rot += dt * cur.spd * (reduce ? .2 : 1);
-    const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, R = Math.min(W, H) * .3;
+    const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, R = Math.min(W * .31, H * .3);
     g.clearRect(0, 0, W, H);
 
     // soft glow behind
@@ -52,8 +52,8 @@
       const y2 = y * cxr - z1 * sxr, z2 = y * sxr + z1 * cxr;
       const depth = (z2 + 1.3) / 2.3;
       const near = Math.abs(y0 - scanY) < .06;
-      const a = (near ? 1 : .15 + .75 * depth) * cur.lum;
-      const s = (near ? 2.2 : .6 + depth * 1.6) * (W / 700);
+      const a = Math.min(1, (near ? 1 : .25 + .85 * depth) * cur.lum);
+      const s = (near ? 2.4 : .9 + depth * 1.9) * Math.max(1, W / 700);
       g.fillStyle = near ? `rgba(220,255,255,${a})` : col(a, cur.warm);
       g.fillRect(cx + x1 * R - s / 2, cy + y2 * R - s / 2, s, s);
     }

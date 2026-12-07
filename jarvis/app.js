@@ -20,13 +20,13 @@ window.J = J;
 
 /* ── UI ─────────────────────────────────────── */
 const logEl = $('#log');
-J.add = (who, text) => { const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = text; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; return d; };
+J.add = (who, text) => { logEl.querySelector('.empty')?.remove(); const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = text; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; return d; };
 const caption = t => { $('#caption').textContent = t.length > 240 ? '…' + t.slice(-240) : t; };
 const heard = t => { $('#heard').textContent = t; };
-const micBtn = () => { $('#btnMic').classList.toggle('on', micOn); $('#btnMic').textContent = micOn ? 'Mic on' : 'Mic off'; };
+const micBtn = () => $('#btnMic').classList.toggle('on', micOn);
 let state = 'sleeping';
 function setState(s, text) {
-  state = s; $('#status').textContent = text || { idle: 'Ready', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Sleeping' }[s] || s;
+  state = s; $('#status').textContent = text || { idle: micOn ? 'Ready' : 'Tap the core to talk', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Offline' }[s] || s;
   const em = J.vision?.present ? J.vision.emotion : 'neutral';
   const mirror = { happy: 'happy', sad: 'sad', surprise: 'surprised' }[em] || 'neutral';
   Face.mood(s === 'idle' ? (mirror === 'neutral' ? 'idle' : mirror) : s);
@@ -316,7 +316,7 @@ const GESTURES = {
   Closed_Fist: ['Fist: stop', () => J.stopSpeaking()],
   Thumb_Up: ['Thumb up: yes', () => confirmResolve?.(true)],
   Thumb_Down: ['Thumb down: no', () => { confirmResolve?.(false); J.stopSpeaking(); }],
-  Victory: ['Victory: log', () => $('#sheet').classList.toggle('open')],
+  Victory: ['Victory: log', () => { const o = $('#sheet').classList.contains('open'); closeSheets(); if (!o) $('#sheet').classList.add('open'); }],
   ILoveYou: ['Love sign', () => { Face.mood('happy'); J.say('Love you too, Sir.'); }],
   Pointing_Up: ['Pointer', null],
 };
@@ -336,13 +336,15 @@ J.onHand = h => {
 
 /* ── Wake & greeting ── */
 async function wake() {
+  const k = $('#bootKey').value.trim();
+  if (k) { J.S.settings.key = k; $('#sKey').value = k; J.save(); loadModels(); }
   $('#boot').classList.add('gone');
   try { await initAudio(); } catch (e) { J.add('e', 'Microphone: ' + e.message); }
   Face.mood('surprised'); setTimeout(() => Face.mood('neutral'), 600);
   if (J.S.settings.hd) enableHD();
   if (J.S.settings.vision) await startEyes();
   const h = new Date().getHours(), part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  if (!J.S.settings.key) { J.say(`${part}. I'm JARVIS. To give me a brain, open settings and paste your free Groq key.`); openDrawer('settings'); greeted = true; return; }
+  if (!J.S.settings.key) { J.say(`${part}. I'm JARVIS. Add your Groq key in Settings and I'll be fully online.`); greeted = true; return; }
   let name = null;
   if (J.vision?.ready && J.S.faces.length) { for (let i = 0; i < 20 && !(J.vision.identity?.name && J.vision.identity.name !== 'unknown'); i++) await sleep(150); name = J.vision.identity?.name; }
   const mood = J.vision?.present ? J.vision.emotion : null;
@@ -369,8 +371,12 @@ $('#btnMic').onclick = async () => { if (!micStream) await initAudio(); J.stopSp
 $('#core').onclick = () => { if (speaking) J.stopSpeaking(); else $('#btnMic').click(); };
 $('#btnEye').onclick = () => J.vision ? stopEyes() : startEyes();
 $('#btnHand').onclick = () => { J.S.settings.hands = !J.S.settings.hands; $('#sHands').checked = J.S.settings.hands; J.save(); $('#btnHand').classList.toggle('on', J.S.settings.hands); if (J.S.settings.hands && !J.vision) startEyes(); };
-$('#btnChat').onclick = () => $('#sheet').classList.toggle('open');
-document.querySelector('[data-closesheet]').onclick = () => $('#sheet').classList.remove('open');
+const closeSheets = () => document.querySelectorAll('.sheet').forEach(x => x.classList.remove('open'));
+$('#btnChat').onclick = () => { closeSheets(); $('#sheet').classList.add('open'); };
+$('#btnType').onclick = () => { closeSheets(); $('#sheet').classList.add('open'); setTimeout(() => $('#msg').focus(), 300); };
+$('#btnMenu').onclick = () => { const o = $('#menu').classList.contains('open'); closeSheets(); if (!o) $('#menu').classList.add('open'); };
+$('#btnBrain').addEventListener('click', closeSheets); $('#btnSettings').addEventListener('click', closeSheets);
+document.querySelectorAll('[data-closesheet]').forEach(g => g.onclick = closeSheets);
 $('#chat').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t || busy) return; $('#msg').value = ''; J.add('u', t); heard(t); J.stopSpeaking(); ask(t); };
 $('#btnLearnFace').onclick = async () => J.add('t', await J.learnFace('Linko'));
 
@@ -425,7 +431,7 @@ $('#fImport').onchange = async e => {
   try { const d = JSON.parse(await e.target.files[0].text()); const keep = J.S.settings; J.S = { ...structuredClone(DEFAULT), ...d, settings: { ...DEFAULT.settings, ...d.settings, key: keep.key, token: keep.token } }; J.save(); J.add('t', 'Brain imported.'); }
   catch (err) { J.add('e', 'Import failed: ' + err.message); }
 };
-$('#btnClear').onclick = () => { J.S.history = []; J.save(); logEl.innerHTML = ''; caption(''); };
+$('#btnClear').onclick = () => { J.S.history = []; J.save(); logEl.innerHTML = '<p class="empty center">Your conversation will appear here.</p>'; caption(''); heard(''); };
 
 let tab = 'memory';
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); renderBrain(); });
@@ -466,10 +472,10 @@ function clock() {
 const WMO = c => c === 0 ? 'Clear' : c < 3 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c < 50 ? 'Fog' : c < 60 ? 'Drizzle' : c < 70 ? 'Rain' : c < 80 ? 'Snow' : c < 83 ? 'Showers' : 'Thunderstorm';
 async function weather() {
   try { const w = await JT.BUILTIN.get_weather.run({ location: J.S.settings.city || 'Bangkok' });
-    if (w.current) $('#wx').innerHTML = `<b>${Math.round(w.current.temperature_2m)}°</b>${WMO(w.current.weather_code)}<br>${esc(w.place.split(',')[0])}`; } catch {}
+    if (w.current) $('#wx').innerHTML = `<b>${Math.round(w.current.temperature_2m)}°</b>${esc(w.current.description || WMO(w.current.weather_code))}<br>${esc(w.place.split(',')[0])}`; } catch {}
 }
 async function bootSequence() {
-  const lines = [['K.LINKO JARVIS', ''], ['Voice systems', 'ready'], ['Memory', `${J.S.memory.length} facts, ${J.S.skills.length} skills`], ['Tool belt', `${Object.keys(JT.BUILTIN).length + J.S.tools.length} tools`],
+  const lines = [['Voice systems', 'ready'], ['Memory', `${J.S.memory.length} facts, ${J.S.skills.length} skills`], ['Tool belt', `${Object.keys(JT.BUILTIN).length + J.S.tools.length} tools`],
     ['Vision', J.S.settings.vision ? 'standing by' : 'off'], ['Brain', J.S.settings.key ? model().split('/').pop() : 'no key yet'], ['', 'Ready when you are.']];
   const el = $('#bootLog'); el.textContent = '';
   for (const [a, b] of lines) { el.innerHTML += (a ? `${esc(a)}${b ? ' ...... ' : ''}` : '') + (b ? `<b>${esc(b)}</b>` : '') + '\n'; await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260); }
@@ -477,5 +483,5 @@ async function bootSequence() {
 
 /* ── Boot ── */
 J.S.history.slice(-12).forEach(m => J.add(m.role === 'user' ? 'u' : 'a', m.content));
-J.armReminders(); loadModels(); renderFaces(); hud(); clock(); setInterval(clock, 10000); weather(); setInterval(weather, 30 * 60000); bootSequence(); micBtn();
+J.armReminders(); loadModels(); renderFaces(); hud(); clock(); setInterval(clock, 10000); weather(); setInterval(weather, 30 * 60000); bootSequence(); micBtn(); $('#keyForm').hidden = !!J.S.settings.key;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

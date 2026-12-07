@@ -13,7 +13,14 @@
 </head>
 <body>
 <div id="boot">
+  <div class="mark">JARVIS</div>
+  <div class="sub">K.LINKO personal assistant</div>
   <pre id="bootLog" aria-live="polite"></pre>
+  <form id="keyForm" hidden>
+    <label for="bootKey">Paste your free Groq key to give JARVIS a brain</label>
+    <input id="bootKey" type="password" placeholder="gsk_..." autocomplete="off">
+    <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Get a free key</a>
+  </form>
   <button id="btnWake">Begin</button>
 </div>
 
@@ -51,17 +58,23 @@
 </div>
 
 <nav class="bar">
-  <button id="btnMic">Mic off</button>
-  <button id="btnEye">Camera</button>
-  <button id="btnHand">Hands</button>
-  <button id="btnChat">Log</button>
-  <button id="btnBrain">Brain</button>
-  <button id="btnSettings">Settings</button>
+  <button id="btnType">Type</button>
+  <button id="btnMenu">Menu</button>
 </nav>
+
+<section id="menu" class="sheet menu">
+  <div class="grab" data-closesheet></div>
+  <button id="btnMic" class="mrow tog">Microphone</button>
+  <button id="btnEye" class="mrow tog">Camera</button>
+  <button id="btnHand" class="mrow tog">Hand control</button>
+  <button id="btnChat" class="mrow">Conversation</button>
+  <button id="btnBrain" class="mrow">Brain</button>
+  <button id="btnSettings" class="mrow">Settings</button>
+</section>
 
 <section id="sheet" class="sheet">
   <div class="grab" data-closesheet></div>
-  <div id="log" class="log"></div>
+  <div id="log" class="log"><p class="empty center">Your conversation will appear here.</p></div>
   <form id="chat" autocomplete="off">
     <input id="msg" placeholder="Type a command">
     <button type="submit">Send</button>
@@ -79,6 +92,18 @@
 <aside id="settings" class="drawer">
   <h2>Settings <button class="x" data-close>Close</button></h2>
   <label>Groq API key (free at console.groq.com)<input id="sKey" type="password" placeholder="gsk_..."></label>
+  <label>Listening language
+    <select id="sLang"><option value="">Auto (Thai and English)</option><option value="en">English</option><option value="th">Thai</option></select>
+  </label>
+  <label>Weather city<input id="sCity" placeholder="Bangkok"></label>
+  <label class="row"><input id="sHd" type="checkbox"> Natural voice for English (90 MB download, one time)</label>
+  <label class="row"><input id="sVision" type="checkbox"> Camera on at start (hidden, no preview)</label>
+  <label class="row"><input id="sHands" type="checkbox"> Hand control</label>
+  <div id="faceList"></div>
+  <button id="btnLearnFace" type="button">Learn my face</button>
+
+  <details>
+  <summary>Advanced</summary>
   <label>Brain model
     <select id="sModel">
       <option value="openai/gpt-oss-120b">GPT-OSS 120B (smartest)</option>
@@ -89,24 +114,13 @@
   </label>
   <label>Custom model id (optional)<input id="sModelCustom" placeholder="e.g. qwen/qwen3-32b"></label>
   <label>Vision model<input id="sVisionModel" placeholder="meta-llama/llama-4-scout-17b-16e-instruct"></label>
-  <label>Weather city<input id="sCity" placeholder="Bangkok"></label>
 
   <h3>Voice</h3>
-  <label>Listening language
-    <select id="sLang"><option value="">Auto (Thai and English)</option><option value="en">English</option><option value="th">Thai</option></select>
-  </label>
-  <label class="row"><input id="sHd" type="checkbox"> Natural neural voice for English (90 MB, one time)</label>
   <label>Neural voice<select id="sHdVoice"></select></label>
   <label>Device voice (Thai and fallback)<select id="sVoice"></select></label>
   <label>Speech speed<input id="sRate" type="range" min="0.7" max="1.5" step="0.05"></label>
   <label class="row"><input id="sBarge" type="checkbox"> Let me interrupt by talking (best with headphones)</label>
   <label class="row"><input id="sWake" type="checkbox"> Only answer when I say "Jarvis"</label>
-
-  <h3>Vision and hands</h3>
-  <label class="row"><input id="sVision" type="checkbox"> Camera on at start (hidden, no preview)</label>
-  <label class="row"><input id="sHands" type="checkbox"> Hand control</label>
-  <div id="faceList"></div>
-  <button id="btnLearnFace" type="button">Learn my face</button>
 
   <h3>Safety</h3>
   <label class="row"><input id="sConfirm" type="checkbox"> Ask before laptop commands and new tools</label>
@@ -122,6 +136,7 @@
     <label class="filebtn">Import brain<input id="fImport" type="file" accept=".json" hidden></label>
   </div>
   <button id="btnClear" type="button" class="danger">Clear conversation</button>
+  </details>
 </aside>
 
 <aside id="brain" class="drawer">
