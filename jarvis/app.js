@@ -13,7 +13,7 @@ const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.h
 
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
-              city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', mistralKey: '', syncPass: '', hfToken: '', cloudUrl: '', cloudToken: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
+              city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', mistralKey: '', builtinModel: 'off', syncPass: '', hfToken: '', cloudUrl: '', cloudToken: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
   memory: [], notes: [], tasks: [], reminders: [], skills: [], tools: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
 const J = {
@@ -78,6 +78,7 @@ const cool = (p, ms) => { const c = cools(); c[p] = Date.now() + ms; localStorag
 const untilTomorrow = () => { const d = new Date(); d.setHours(24, 5, 0, 0); return d - Date.now(); };
 async function modelsFor(p) {
   if (p === 'pollinations') return ['openai'];
+  if (p === 'builtin') return [J.S.settings.builtinModel];
   if (p === 'groq') { const first = model(); return [first, ...FALLBACKS.filter(x => x !== first && (!available || available.has(x)))].filter(m => !dayOut().m.includes(m)); }
   if (J.S.settings.provider === p && J.S.settings.modelCustom.trim()) return [J.S.settings.modelCustom.trim()];
   const m = await J.pickModel(p).catch(() => null);
@@ -94,7 +95,7 @@ async function groqFetch(body) {
       if (P.noTools) { delete b.tools; delete b.tool_choice; b.messages = b.messages.filter(x => x.role !== 'tool').map(x => x.tool_calls ? { role: 'assistant', content: x.content || '' } : x); }
       for (let attempt = 0; attempt < 2; attempt++) {
         let r;
-        try { r = await fetch(P.url, { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify(b) }); }
+        try { r = P.builtin ? await J.builtinFetch(b) : await fetch(P.url, { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify(b) }); }
         catch (e) { errs.push(`${p}: ${e.name === 'TimeoutError' ? 'timed out' : 'unreachable'}`); break; }
         if (r.ok) {
           const label = `${p} · ${m.split('/').pop()}`;
@@ -491,7 +492,7 @@ $('#btnSettings').onclick = () => openDrawer('settings');
 $('#btnBrain').onclick = () => openDrawer('brain');
 
 const binds = { sKey: 'key', sModel: 'model', sModelCustom: 'modelCustom', sVisionModel: 'visionModel', sLang: 'lang', sWake: 'wake', sConfirm: 'confirm', sVoice: 'voice', sRate: 'rate',
-  sCity: 'city', sVoiceEngine: 'voiceEngine', sOrpheusVoice: 'orpheusVoice', sProvider: 'provider', sCerebras: 'cerebrasKey', sMistral: 'mistralKey', sSyncPass: 'syncPass', sHf: 'hfToken', sCloudUrl: 'cloudUrl', sCloudToken: 'cloudToken', sOpenrouter: 'openrouterKey', sLocal: 'localAI', sLocalUrl: 'localUrl', sOpenai: 'openaiKey', sAnthropic: 'anthropicKey', sGemini: 'geminiKey', sGh: 'ghToken', sGhRepo: 'ghRepo', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
+  sCity: 'city', sVoiceEngine: 'voiceEngine', sOrpheusVoice: 'orpheusVoice', sProvider: 'provider', sCerebras: 'cerebrasKey', sBuiltin: 'builtinModel', sMistral: 'mistralKey', sSyncPass: 'syncPass', sHf: 'hfToken', sCloudUrl: 'cloudUrl', sCloudToken: 'cloudToken', sOpenrouter: 'openrouterKey', sLocal: 'localAI', sLocalUrl: 'localUrl', sOpenai: 'openaiKey', sAnthropic: 'anthropicKey', sGemini: 'geminiKey', sGh: 'ghToken', sGhRepo: 'ghRepo', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
 $('#sHdVoice').innerHTML = Object.entries({ bm_george: 'George (British man)', bm_fable: 'Fable (British man)', am_michael: 'Michael (American man)', af_heart: 'Heart (warm woman)', bf_emma: 'Emma (British woman)' }).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 for (const [id, k] of Object.entries(binds)) {
   const el = $('#' + id); if (el.type === 'checkbox') el.checked = !!J.S.settings[k]; else el.value = J.S.settings[k] ?? '';

@@ -45,6 +45,7 @@
   J.providerInfo = p => {
     const s = J.S.settings;
     if (p === 'pollinations') return { url: 'https://text.pollinations.ai/openai', base: '', headers: {}, noTools: true };
+    if (p === 'builtin') return { url: 'builtin', base: '', headers: {}, builtin: true };
     if (p === 'local') {
       const base = s.localUrl || (desktop && s.bridge ? s.bridge.replace(/\/$/, '') + '/ollama/v1' : 'http://localhost:11434/v1');
       return { base, url: base + '/chat/completions', headers: desktop && !s.localUrl ? { Authorization: 'Bearer ' + s.token } : {} };
@@ -52,9 +53,9 @@
     const P = PROVIDERS[p], key = s[P.key];
     return { base: P.base, url: P.base + '/chat/completions', headers: { Authorization: 'Bearer ' + key }, key };
   };
-  const has = p => p === 'pollinations' || (p === 'local' ? J.S.settings.localAI : !!J.S.settings[PROVIDERS[p]?.key]);
+  const has = p => p === 'pollinations' || (p === 'builtin' ? !!J.builtinReady?.() : false) || (p === 'local' ? J.S.settings.localAI : !!J.S.settings[PROVIDERS[p]?.key]);
   J.chain = () => {
-    const auto = ['groq', 'cerebras', 'mistral', 'gemini', 'openrouter', 'local', 'openai', 'pollinations'];
+    const auto = ['groq', 'cerebras', 'mistral', 'gemini', 'openrouter', 'local', 'openai', 'builtin', 'pollinations'];
     const first = J.S.settings.provider && J.S.settings.provider !== 'auto' ? [J.S.settings.provider] : [];
     return [...new Set([...first, ...auto])].filter(has);
   };

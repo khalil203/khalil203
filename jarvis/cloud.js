@@ -77,7 +77,7 @@
     } catch (e) { status('Sync: ' + e.message); J._wrongPass = /Wrong sync passphrase/.test(e.message); try { banner(); } catch {} }
   }
   function adopt(brain) {
-    const keepLocal = { bridge: st().bridge, token: st().token };       // laptop-specific
+    const keepLocal = { bridge: st().bridge, token: st().token, builtinModel: st().builtinModel || 'off' };   // device-specific       // laptop-specific
     J.S = { ...J.S, ...brain, settings: { ...st(), ...brain.settings, ...keepLocal } };
     localStorage.setItem(KEY, JSON.stringify(J.S));
   }

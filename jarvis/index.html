@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
 <div id="boot">
@@ -123,8 +123,12 @@
 
   <h3>Connections</h3>
   <label>Main brain
-    <select id="sProvider"><option value="auto">Auto: free chain, switches when one runs out</option><option value="groq">Groq first</option><option value="cerebras">Cerebras first</option><option value="gemini">Gemini first</option><option value="openrouter">OpenRouter first</option><option value="local">Local AI first (unlimited)</option><option value="openai">ChatGPT first (paid)</option></select>
+    <select id="sProvider"><option value="auto">Auto: free chain, switches when one runs out</option><option value="groq">Groq first</option><option value="cerebras">Cerebras first</option><option value="gemini">Gemini first</option><option value="openrouter">OpenRouter first</option><option value="builtin">Built-in AI first (free, unlimited, private)</option><option value="local">Local AI first (unlimited)</option><option value="openai">ChatGPT first (paid)</option></select>
   </label>
+  <label>Built-in AI on this device (free, unlimited, runs on this computer's graphics chip)
+    <select id="sBuiltin"><option value="off">Off</option><option value="Qwen3-1.7B-q4f16_1-MLC">Small: Qwen3 1.7B (1.2 GB, phones and older laptops)</option><option value="Qwen3-4B-q4f16_1-MLC">Recommended: Qwen3 4B (2.5 GB)</option><option value="Qwen3-8B-q4f16_1-MLC">Best: Qwen3 8B (5 GB, needs 16 GB RAM)</option></select>
+  </label>
+  <p id="builtinMsg" class="keymsg"></p>
   <label>Cerebras key (free, 1 million tokens a day)<input id="sCerebras" type="password" placeholder="csk-..."></label>
   <label>OpenRouter key (free models)<input id="sOpenrouter" type="password" placeholder="sk-or-..."></label>
   <label>Mistral key (free Experiment plan)<input id="sMistral" type="password" placeholder="..."></label>
@@ -192,11 +196,12 @@
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=31"></script>
-<script src="tools.js?v=31"></script>
-<script src="app.js?v=31"></script>
-<script src="ext.js?v=31"></script>
-<script src="files.js?v=31"></script>
-<script src="cloud.js?v=31"></script>
+<script src="core.js?v=32"></script>
+<script src="tools.js?v=32"></script>
+<script src="app.js?v=32"></script>
+<script src="ext.js?v=32"></script>
+<script src="files.js?v=32"></script>
+<script src="cloud.js?v=32"></script>
+<script src="builtin.js?v=32"></script>
 </body>
 </html>
