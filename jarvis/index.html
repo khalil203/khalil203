@@ -13,26 +13,39 @@
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
 <div id="boot">
-  <div class="mark">JARVIS</div>
-  <div class="sub">K.LINKO personal assistant</div>
-  <pre id="bootLog" aria-live="polite"></pre>
-  <form id="keyForm" hidden>
+  <div class="gate">
+    <button id="btnScan" class="ring" aria-label="Scan my face">
+      <video id="gateCam" muted playsinline></video>
+      <span class="sweep"></span>
+    </button>
+    <ol class="steps" aria-hidden="true">
+      <li data-step="cam"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></li>
+      <li data-step="face"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><circle cx="9.5" cy="10.5" r=".8"/><circle cx="14.5" cy="10.5" r=".8"/><path d="M9.5 15c1.5 1.2 3.5 1.2 5 0"/></svg></li>
+      <li data-step="open"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg></li>
+    </ol>
+    <p id="gateMsg">Tap to scan your face</p>
+  </div>
+  <details id="gateMore">
+    <summary>Other ways in</summary>
+    <pre id="bootLog" hidden></pre>
+    <form id="keyForm" hidden>
     <label for="bootKey">Paste your free Groq key to give JARVIS a brain</label>
     <input id="bootKey" type="password" placeholder="gsk_..." autocomplete="off">
     <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Get a free key</a>
   </form>
-  <details id="restore" class="restore">
+    <details id="restore" class="restore">
     <summary>Restore my JARVIS from the cloud</summary>
     <input id="restoreGh" type="password" placeholder="GitHub token (ghp_...)" autocomplete="off">
     <input id="restorePass" type="password" placeholder="Sync passphrase" autocomplete="off">
     <button id="btnRestore" type="button">Restore</button>
     <p id="restoreMsg"></p>
   </details>
-  <button id="btnWake">Begin</button>
+    <button id="btnWake">Start without face</button>
+  </details>
 </div>
 
 <header>
@@ -196,12 +209,13 @@
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=34"></script>
-<script src="tools.js?v=34"></script>
-<script src="app.js?v=34"></script>
-<script src="ext.js?v=34"></script>
-<script src="files.js?v=34"></script>
-<script src="cloud.js?v=34"></script>
-<script src="builtin.js?v=34"></script>
+<script src="core.js?v=35"></script>
+<script src="tools.js?v=35"></script>
+<script src="app.js?v=35"></script>
+<script src="ext.js?v=35"></script>
+<script src="files.js?v=35"></script>
+<script src="cloud.js?v=35"></script>
+<script src="builtin.js?v=35"></script>
+<script src="lock.js?v=35"></script>
 </body>
 </html>

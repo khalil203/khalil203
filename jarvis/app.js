@@ -400,7 +400,7 @@ J.learnFace = async name => {
   const V = J.vision || await startEyes(); if (!V) return 'I cannot open the camera.';
   Face.scan(true); setState('thinking', 'Scanning face'); await J.speak('Hold still and look at me.');
   const r = await V.enroll(name, n => setState('thinking', `Scanning face ${n}/6`));
-  Face.scan(false); setState(micOn ? 'listening' : 'idle'); renderFaces(); return r;
+  Face.scan(false); setState(micOn ? 'listening' : 'idle'); if (!J.S.settings.owner) J.S.settings.owner = name; J.markVaultDirty?.(); J.save(); renderFaces(); return r;
 };
 
 let pinchWas = false, gestureNow = 'None', gestureSince = 0, gestureFired = false;

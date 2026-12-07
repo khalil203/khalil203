@@ -20,7 +20,7 @@ export async function startVision(J, { hands = true } = {}) {
     modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/models/',
     backend: 'webgl', cacheSensitivity: 0, filter: { enabled: true, equalization: true },
     face: { enabled: true, detector: { rotation: false, maxDetected: 1, return: false }, mesh: { enabled: true }, iris: { enabled: false },
-            description: { enabled: true }, emotion: { enabled: true }, antispoof: { enabled: false }, liveness: { enabled: false } },
+            description: { enabled: true }, emotion: { enabled: true }, antispoof: { enabled: true }, liveness: { enabled: true } },
     body: { enabled: false }, hand: { enabled: false }, object: { enabled: false }, gesture: { enabled: false }, segmentation: { enabled: false },
   });
   await human.load(); await human.warmup();
@@ -38,6 +38,7 @@ export async function startVision(J, { hands = true } = {}) {
         if (em) { V.emotion = em.emotion; V.emotionScore = +em.score.toFixed(2); }
         V.age = f.age ? Math.round(f.age) : null; V.gender = f.gender ? `${f.gender} (${Math.round(f.genderScore * 100)}%)` : null;
         V.pose = f.rotation?.angle ? { yaw: +(f.rotation.angle.yaw * 57.3).toFixed(0), pitch: +(f.rotation.angle.pitch * 57.3).toFixed(0) } : null;
+        V.real = +(f.real ?? 0).toFixed(2); V.live = +(f.live ?? 0).toFixed(2); V.embedding = f.embedding ? Array.from(f.embedding) : null;
         if (f.embedding?.length) V.identity = identify(J, f.embedding);
         const [x, y, w, h] = f.boxRaw; // 0..1, mirrored for the robot's point of view
         Face.look(-((x + w / 2) * 2 - 1) * 1.3, ((y + h / 2) * 2 - 1) * 1.2);

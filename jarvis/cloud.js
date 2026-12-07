@@ -19,21 +19,38 @@
     return d;
   }
 
-  /* ── Encryption (AES-GCM, key from passphrase with PBKDF2) ── */
-  async function keyFrom(pass, salt) {
+  /* ── Encryption ──
+     v2: the brain is sealed with a random 256-bit brain key. That key is wrapped twice:
+     by the recovery phrase (PBKDF2 600k) and, separately, inside the face vault on the cloud server. */
+  async function keyFrom(pass, salt, iterations = 250000) {
     const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
-  async function seal(obj, pass) {
-    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-    const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyFrom(pass, salt), enc.encode(JSON.stringify(obj))));
-    return JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), data: b64(data), at: obj.updatedAt || Date.now() });
+  const aesKey = raw => crypto.subtle.importKey('raw', unb64(raw), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  J.brainKey = () => localStorage.getItem('jarvis.bk') || '';
+  const ensureBrainKey = () => { let k = J.brainKey(); if (!k) { k = b64(crypto.getRandomValues(new Uint8Array(32))); localStorage.setItem('jarvis.bk', k); vaultDirty = true; } return k; };
+  async function seal(obj) {
+    const bk = ensureBrainKey(), iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(bk), enc.encode(JSON.stringify(obj))));
+    const out = { v: 2, iv: b64(iv), data: b64(data), at: obj.updatedAt || Date.now(), wraps: {} };
+    if (st().syncPass) {
+      const salt = crypto.getRandomValues(new Uint8Array(16)), wiv = crypto.getRandomValues(new Uint8Array(12));
+      const wrapped = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: wiv }, await keyFrom(st().syncPass, salt, 600000), unb64(bk)));
+      out.wraps.phrase = { salt: b64(salt), iv: b64(wiv), key: b64(wrapped), it: 600000 };
+    }
+    return JSON.stringify(out);
   }
-  async function open_(text, pass) {
+  async function open_(text, { pass, brainKey } = {}) {
     const e = JSON.parse(text);
-    try { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, await keyFrom(pass, unb64(e.salt)), unb64(e.data)))); }
-    catch { throw new Error('Wrong sync passphrase.'); }
+    try {
+      if (e.v !== 2) return { brain: JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, await keyFrom(pass, unb64(e.salt)), unb64(e.data)))) };
+      let bk = brainKey;
+      if (!bk) { const w = e.wraps?.phrase; if (!w) throw 0; bk = b64(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(w.iv) }, await keyFrom(pass, unb64(w.salt), w.it || 600000), unb64(w.key)))); }
+      return { brain: JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(e.iv) }, await aesKey(bk), unb64(e.data)))), brainKey: bk };
+    } catch { throw new Error(brainKey ? 'Could not open the brain with that key.' : 'Wrong sync passphrase.'); }
   }
+  let vaultDirty = !localStorage.getItem('jarvis.vaultAt');
+  J.markVaultDirty = () => { vaultDirty = true; };
 
   /* ── Brain sync ── */
   let gistId = localStorage.getItem('jarvis.gist') || '', pushing = false, timer = 0, lastPushed = 0;
@@ -51,25 +68,45 @@
     const id = await findGist(token); if (!id) return null;
     const g = await gh('GET', '/gists/' + id, null, token), f = g.files[FILE];
     const text = f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
-    return { id, brain: await open_(text, pass) };
+    const r = await open_(text, J.brainKey() && JSON.parse(text).v === 2 ? { brainKey: J.brainKey() } : { pass });
+    if (r.brainKey && !J.brainKey()) localStorage.setItem('jarvis.bk', r.brainKey);
+    return { id, brain: r.brain };
   }
+  // New device: open the brain with the key the face vault released (secret gist, no GitHub token needed)
+  J.openWithKey = async (gistId, brainKey) => {
+    const g = await (await fetch('https://api.github.com/gists/' + gistId, { headers: { Accept: 'application/vnd.github+json' } })).json();
+    const f = g.files?.[FILE]; if (!f) throw new Error('Brain not found in the cloud.');
+    const text = f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
+    const { brain } = await open_(text, { brainKey });
+    localStorage.setItem('jarvis.bk', brainKey); localStorage.setItem('jarvis.gist', gistId); localStorage.setItem('jarvis.vaultAt', String(Date.now()));
+    gistId_(gistId); adopt(brain); return brain;
+  };
+  const gistId_ = id => { gistId = id; };
   async function push() {
-    if (pushing || !st().ghToken || !st().syncPass) return; pushing = true;
+    if (pushing || !st().ghToken) return; pushing = true;
     try {
-      const content = await seal(J.S, st().syncPass);
+      const content = await seal(J.S);
       if (!gistId) gistId = await findGist(st().ghToken);
-      if (gistId) await gh('PATCH', '/gists/' + gistId, { files: { [FILE]: { content } } });
-      else gistId = (await gh('POST', '/gists', { description: GIST_DESC, public: false, files: { [FILE]: { content } } })).id;
+      const files = { [FILE]: { content } };
+      if (gistId && vaultDirty && st().cloudUrl && st().cloudToken) {        // refresh the face vault on the cloud server
+        const faces = (J.S.faces || []).filter(f => f.name === (st().owner || J.S.faces[0]?.name)).flatMap(f => f.embs);
+        if (faces.length) {
+          const r = await fetch(st().cloudUrl + '/vault/seal', { method: 'POST', headers: { 'X-Jarvis-Token': st().cloudToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ faces, brainKey: J.brainKey(), gistId }) });
+          if (r.ok) { files['vault.enc.json'] = { content: (await r.json()).blob }; vaultDirty = false; localStorage.setItem('jarvis.vaultAt', String(Date.now())); }
+        }
+      }
+      if (gistId) await gh('PATCH', '/gists/' + gistId, { files });
+      else { gistId = (await gh('POST', '/gists', { description: GIST_DESC, public: false, files })).id; vaultDirty = true; setTimeout(push, 1500); }
       localStorage.setItem('jarvis.gist', gistId); lastPushed = J.S.updatedAt;
       status('Synced to the cloud ' + new Date().toLocaleTimeString());
     } catch (e) { status('Sync failed: ' + e.message); }
     finally { pushing = false; }
   }
-  J.onSaved = () => { if (!st().ghToken || !st().syncPass) return; clearTimeout(timer); timer = setTimeout(push, 4000); };
+  J.onSaved = () => { if (!st().ghToken) return; clearTimeout(timer); timer = setTimeout(push, 4000); };
   addEventListener('pagehide', () => { if (J.S.updatedAt > lastPushed) push(); });
 
   async function syncOnStart() {
-    if (!st().ghToken || !st().syncPass) return status('Add a GitHub token and a passphrase to keep your brain safe in the cloud.');
+    if (!st().ghToken) return status('Add a GitHub token to keep your brain safe in the cloud.');
     try {
       const c = await pull();
       if (c && (c.brain.updatedAt || 0) > (J.S.updatedAt || 0) + 2000) { adopt(c.brain); status('Loaded your newer brain from the cloud.'); J.add('t', 'Brain updated from the cloud.'); }
@@ -88,6 +125,7 @@
     if (!t || !p) return m.textContent = 'Enter both.';
     m.textContent = 'Restoring…';
     try {
+      localStorage.removeItem('jarvis.bk');
       const c = await pull(t, p); if (!c) return m.textContent = 'No JARVIS brain found on that GitHub account.';
       gistId = c.id; localStorage.setItem('jarvis.gist', gistId);
       adopt({ ...c.brain, settings: { ...c.brain.settings, ghToken: t, syncPass: p } });

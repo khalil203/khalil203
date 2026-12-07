@@ -1,7 +1,7 @@
 """K.LINKO JARVIS cloud worker — an always-on computer JARVIS can use from anywhere.
 Runs commands, installs tools, keeps scheduled jobs. Same code on Hugging Face Spaces and an Oracle Cloud VM.
 Every call (except /health) needs the X-Jarvis-Token header = env JARVIS_TOKEN."""
-import hashlib, json, os, secrets, subprocess, threading, time, uuid
+import base64, hashlib, json, math, os, secrets, subprocess, threading, time, urllib.request, uuid
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -43,11 +43,75 @@ class Schedule(BaseModel):
     every_minutes: int
     script: str
 
+# ── Face vault: lets JARVIS open on a NEW device with Linko's face only ──────────────
+# The vault (face templates + the key that unlocks the encrypted brain) is sealed with JARVIS_VAULT_KEY,
+# stored as vault.enc.json in the private brain gist, and only opened here, after a face match.
+VAULT_KEY = base64.b64decode(os.environ["JARVIS_VAULT_KEY"]) if os.environ.get("JARVIS_VAULT_KEY") else None
+GIST_ID = os.environ.get("JARVIS_GIST_ID", "")
+_vault_cache, _hits, _events = {"t": 0, "v": None}, {}, []
+
+def _aes():
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    return AESGCM(VAULT_KEY)
+
+def human_similarity(a, b, multiplier=25, lo=0.2, hi=0.8):          # same formula as the Human face library
+    if len(a) != len(b): return 0.0
+    dist = round(100 * multiplier * sum((x - y) ** 2 for x, y in zip(a, b))) / 100
+    if dist == 0: return 1.0
+    norm = (1 - math.sqrt(dist) / 100 - lo) / (hi - lo)
+    return round(100 * max(min(norm, 1), 0)) / 100
+
+def load_vault():
+    if _vault_cache["v"] and time.time() - _vault_cache["t"] < 300: return _vault_cache["v"]
+    req = urllib.request.Request(f"https://api.github.com/gists/{GIST_ID}", headers={"Accept": "application/vnd.github+json", "User-Agent": "jarvis-cloud"})
+    g = json.loads(urllib.request.urlopen(req, timeout=20).read())
+    f = g["files"]["vault.enc.json"]
+    raw = f["content"] if not f.get("truncated") else urllib.request.urlopen(f["raw_url"], timeout=20).read().decode()
+    e = json.loads(raw)
+    v = json.loads(_aes().decrypt(base64.b64decode(e["iv"]), base64.b64decode(e["data"]), None))
+    _vault_cache.update(t=time.time(), v=v); return v
+
+class Seal(BaseModel):
+    faces: list
+    brainKey: str
+    gistId: str
+
+class Unlock(BaseModel):
+    embeddings: list
+    live: float = 0
+    real: float = 0
+
+@app.post("/vault/seal")
+def vault_seal(s: Seal):
+    if not VAULT_KEY: raise HTTPException(503, "vault not configured")
+    iv = secrets.token_bytes(12)
+    data = _aes().encrypt(iv, json.dumps({"faces": s.faces, "brainKey": s.brainKey, "gistId": s.gistId}).encode(), None)
+    _vault_cache["v"] = None
+    return {"blob": json.dumps({"v": 1, "iv": base64.b64encode(iv).decode(), "data": base64.b64encode(data).decode()})}
+
+@app.post("/vault/unlock")
+def vault_unlock(u: Unlock, request: Request):
+    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0]
+    now = time.time(); hits = [t for t in _hits.get(ip, []) if now - t < 60]; _hits[ip] = hits + [now]
+    if len(hits) >= 6 or sum(1 for e in _events if now - e["t"] < 3600 and not e["ok"]) >= 30: raise HTTPException(429, "Too many tries. Wait a minute.")
+    if not VAULT_KEY or not GIST_ID: raise HTTPException(503, "Face login is not set up yet.")
+    if u.live < 0.5 or u.real < 0.5: raise HTTPException(403, "Live face not confirmed.")
+    v = load_vault(); best = 0.0
+    for e in u.embeddings[:5]:
+        for f in v["faces"]: best = max(best, human_similarity(e, f))
+    ok = best >= 0.6
+    _events.append({"t": now, "ok": ok, "score": best, "ip": ip}); del _events[:-200]
+    if not ok: raise HTTPException(403, "Face not recognised.")
+    return {"brainKey": v["brainKey"], "gistId": v["gistId"], "score": best}
+
+@app.get("/vault/events")
+def vault_events(): return _events[-50:]
+
 @app.middleware("http")
 async def auth(request: Request, call_next):
     given = request.headers.get("x-jarvis-token", "")
     ok = secrets.compare_digest(hashlib.sha256(given.encode()).hexdigest(), TOKEN_SHA) if TOKEN_SHA else secrets.compare_digest(given, TOKEN)
-    if request.method != "OPTIONS" and request.url.path not in ("/", "/health") and not ok:
+    if request.method != "OPTIONS" and request.url.path not in ("/", "/health", "/vault/unlock") and not ok:
         from fastapi.responses import PlainTextResponse
         return PlainTextResponse("Bad token", status_code=401)
     return await call_next(request)
