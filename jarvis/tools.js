@@ -1,0 +1,232 @@
+/* K.LINKO JARVIS — tool belt.
+   Built-in tools + user-made tools (created by voice) + laptop bridge.
+   Every tool: async (args, J) => string|object. Never throws to the brain. */
+'use strict';
+
+const uid = () => Math.random().toString(36).slice(2, 8);
+const now = () => new Date().toISOString();
+const clip = (s, n = 6000) => (s = String(s ?? '')).length > n ? s.slice(0, n) + '\n…[cut]' : s;
+const READER = 'https://r.jina.ai/';          // free CORS-friendly page reader
+const fold = s => String(s || '').toLowerCase();
+const match = (q, ...fields) => { const w = fold(q).split(/\s+/).filter(Boolean); const h = fold(fields.join(' ')); return w.every(x => h.includes(x)); };
+
+async function readUrl(url) {
+  const r = await fetch(READER + url, { headers: { 'X-Return-Format': 'text' } });
+  if (!r.ok) throw new Error('reader HTTP ' + r.status);
+  return r.text();
+}
+
+function fn(name, description, properties = {}, required = []) {
+  return { type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } };
+}
+const S = (d) => ({ type: 'string', description: d });
+const N = (d) => ({ type: 'number', description: d });
+
+const BUILTIN = {
+  /* ── Live info ─────────────────────────────── */
+  get_datetime: {
+    def: fn('get_datetime', 'Current date, time and timezone of the user.'),
+    run: async () => new Date().toString(),
+  },
+  get_weather: {
+    def: fn('get_weather', 'Current weather and 3-day forecast for a place.', { location: S('City, e.g. Bangkok') }, ['location']),
+    run: async ({ location }) => {
+      const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(location))).json();
+      const p = g.results?.[0]; if (!p) return 'Place not found: ' + location;
+      const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=3`)).json();
+      return { place: `${p.name}, ${p.country}`, current: w.current, daily: w.daily, codes: 'WMO weather codes' };
+    },
+  },
+  web_search: {
+    def: fn('web_search', 'Search the web for current information. Returns top results with links. Follow up with read_webpage for detail.', { query: S('Search query') }, ['query']),
+    run: async ({ query }) => clip(await readUrl('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query)), 5000),
+  },
+  read_webpage: {
+    def: fn('read_webpage', 'Read the text of any web page or article.', { url: S('Full URL') }, ['url']),
+    run: async ({ url }) => clip(await readUrl(url), 8000),
+  },
+  get_news: {
+    def: fn('get_news', 'Latest news headlines on a topic (Google News). Use lang th for Thai news.', { topic: S('Topic, e.g. "solar Thailand"'), lang: S('en or th') }, ['topic']),
+    run: async ({ topic, lang = 'en' }) => {
+      const hl = lang === 'th' ? 'hl=th&gl=TH&ceid=TH:th' : 'hl=en-US&gl=US&ceid=US:en';
+      return clip(await readUrl(`https://news.google.com/rss/search?q=${encodeURIComponent(topic)}&${hl}`), 4000);
+    },
+  },
+  open_url: {
+    def: fn('open_url', 'Open a link or web app in a new browser tab (YouTube, Maps, Canva, Facebook, LINE OA, etc).', { url: S('URL') }, ['url']),
+    run: async ({ url }) => { window.open(url, '_blank'); return 'Opened ' + url; },
+  },
+  copy_text: {
+    def: fn('copy_text', 'Copy text (caption, ad copy, code) to the clipboard.', { text: S('Text') }, ['text']),
+    run: async ({ text }) => { await navigator.clipboard.writeText(text); return 'Copied to clipboard.'; },
+  },
+
+  /* ── Memory (long-term facts about Linko & work) ── */
+  remember: {
+    def: fn('remember', 'Save a durable fact about the user, his businesses, clients, preferences or projects.', { fact: S('The fact, one sentence') }, ['fact']),
+    run: async ({ fact }, J) => { J.S.memory.push({ id: uid(), text: fact, ts: now() }); J.save(); return 'Saved to memory.'; },
+  },
+  recall: {
+    def: fn('recall', 'Search long-term memory and notes.', { query: S('Words to look for') }, ['query']),
+    run: async ({ query }, J) => ({
+      memory: J.S.memory.filter(m => match(query, m.text)),
+      notes: J.S.notes.filter(n => match(query, n.title, n.body, n.tags)).map(n => ({ id: n.id, title: n.title, body: clip(n.body, 600) })),
+    }),
+  },
+  forget: {
+    def: fn('forget', 'Delete memory facts matching text or id.', { what: S('Id or words') }, ['what']),
+    run: async ({ what }, J) => { const b = J.S.memory.length; J.S.memory = J.S.memory.filter(m => m.id !== what && !match(what, m.text)); J.save(); return `Forgot ${b - J.S.memory.length} item(s).`; },
+  },
+
+  /* ── Notes & tasks (second brain) ── */
+  note_save: {
+    def: fn('note_save', 'Create or update a note (ideas, client info, scripts, meeting notes). Pass id to update.', { title: S('Title'), body: S('Content'), tags: S('Comma tags'), id: S('Existing id to update') }, ['title', 'body']),
+    run: async ({ title, body, tags = '', id }, J) => {
+      const n = id && J.S.notes.find(x => x.id === id);
+      if (n) Object.assign(n, { title, body, tags, ts: now() }); else J.S.notes.unshift({ id: uid(), title, body, tags, ts: now() });
+      J.save(); return n ? 'Note updated.' : 'Note saved.';
+    },
+  },
+  note_list: {
+    def: fn('note_list', 'List or search notes.', { query: S('Optional filter') }),
+    run: async ({ query = '' }, J) => J.S.notes.filter(n => !query || match(query, n.title, n.body, n.tags)).slice(0, 30).map(n => ({ id: n.id, title: n.title, tags: n.tags, preview: clip(n.body, 200) })),
+  },
+  note_delete: {
+    def: fn('note_delete', 'Delete a note by id.', { id: S('Note id') }, ['id']),
+    run: async ({ id }, J) => { J.S.notes = J.S.notes.filter(n => n.id !== id); J.save(); return 'Deleted.'; },
+  },
+  task_add: {
+    def: fn('task_add', 'Add a to-do task, optionally with a due date/time (ISO).', { text: S('Task'), due: S('ISO date-time, optional'), project: S('Project name, optional') }, ['text']),
+    run: async ({ text, due = '', project = '' }, J) => { J.S.tasks.push({ id: uid(), text, due, project, done: false }); J.save(); return 'Task added.'; },
+  },
+  task_list: {
+    def: fn('task_list', 'List tasks.', { include_done: { type: 'boolean' }, project: S('Filter by project') }),
+    run: async ({ include_done, project }, J) => J.S.tasks.filter(t => (include_done || !t.done) && (!project || match(project, t.project))),
+  },
+  task_done: {
+    def: fn('task_done', 'Mark a task done (by id or words).', { what: S('Id or words') }, ['what']),
+    run: async ({ what }, J) => { let c = 0; J.S.tasks.forEach(t => { if (!t.done && (t.id === what || match(what, t.text))) { t.done = true; c++; } }); J.save(); return `Completed ${c} task(s).`; },
+  },
+  set_reminder: {
+    def: fn('set_reminder', 'Remind the user after N minutes (spoken + notification while Jarvis is open).', { message: S('What to remind'), minutes: N('Minutes from now') }, ['message', 'minutes']),
+    run: async ({ message, minutes }, J) => {
+      const at = Date.now() + minutes * 60000;
+      J.S.reminders.push({ id: uid(), message, at }); J.save(); J.armReminders();
+      try { if (Notification.permission === 'default') Notification.requestPermission(); } catch {}
+      return `Reminder set for ${new Date(at).toLocaleTimeString()}.`;
+    },
+  },
+
+  /* ── Connect to anything: Make.com webhooks + any API ── */
+  webhook_save: {
+    def: fn('webhook_save', 'Save a named Make.com / Zapier / n8n webhook so it can be triggered by voice later.', { name: S('Short name, e.g. post_facebook'), url: S('Webhook URL'), description: S('What it does and which fields it expects') }, ['name', 'url']),
+    run: async ({ name, url, description = '' }, J) => { J.S.webhooks[name] = { url, description }; J.save(); return `Webhook "${name}" saved.`; },
+  },
+  webhook_call: {
+    def: fn('webhook_call', 'Trigger a saved webhook (Make.com scenario) with JSON data. Use for posting, CRM, LINE OA, Sheets, emails, etc.', { name: S('Saved webhook name'), data: { type: 'object', description: 'JSON payload' } }, ['name']),
+    run: async ({ name, data = {} }, J) => {
+      const w = J.S.webhooks[name]; if (!w) return `No webhook named "${name}". Saved: ${Object.keys(J.S.webhooks).join(', ') || 'none'}.`;
+      const r = await fetch(w.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, _from: 'jarvis', _ts: now() }) });
+      return `Webhook ${name}: HTTP ${r.status} ${clip(await r.text(), 1500)}`;
+    },
+  },
+  connection_save: {
+    def: fn('connection_save', 'Save an API connection (base URL + headers like API keys) e.g. Supabase, Metricool, LINE, Wix, any REST API.', { name: S('Short name'), base_url: S('Base URL'), headers: { type: 'object', description: 'Headers, e.g. {"apikey":"...","Authorization":"Bearer ..."}' }, description: S('What it is') }, ['name', 'base_url']),
+    run: async ({ name, base_url, headers = {}, description = '' }, J) => { J.S.connections[name] = { base_url, headers, description }; J.save(); return `Connection "${name}" saved.`; },
+  },
+  http_request: {
+    def: fn('http_request', 'Call any HTTP API. Use connection to reuse a saved base URL and keys.', { connection: S('Saved connection name, optional'), url: S('Full URL, or path if connection given'), method: S('GET, POST, PATCH, PUT, DELETE'), body: { type: 'object', description: 'JSON body' }, headers: { type: 'object' } }, ['url']),
+    run: async ({ connection, url, method = 'GET', body, headers = {} }, J) => {
+      let h = { ...headers }, u = url;
+      if (connection) { const c = J.S.connections[connection]; if (!c) return 'Unknown connection ' + connection; u = c.base_url.replace(/\/$/, '') + '/' + url.replace(/^\//, ''); h = { ...c.headers, ...h }; }
+      if (body) h['Content-Type'] = h['Content-Type'] || 'application/json';
+      const r = await fetch(u, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+      return `HTTP ${r.status}\n${clip(await r.text(), 6000)}`;
+    },
+  },
+
+  /* ── Self-building: tools & sub-tools ── */
+  create_tool: {
+    def: fn('create_tool',
+      'Build (or rebuild) a new permanent tool for yourself in JavaScript. Use when the user asks for a new ability or you notice a repeated job. ' +
+      'Code is the BODY of an async function(args, ctx) and must return a string or object. ctx has: fetch, readUrl(url), llm(prompt), callTool(name,args) (use other tools as sub-tools), ' +
+      'webhook(name,data), http(opts), memory (array), notes (array), save(), speak(text), log(text). Use only browser APIs; no imports.',
+      { name: S('snake_case name'), description: S('When to use it'), parameters: { type: 'object', description: 'JSON Schema object for args' }, code: S('Function body JS') },
+      ['name', 'description', 'code']),
+    run: async ({ name, description, parameters, code }, J) => {
+      if (!/^[a-z][a-z0-9_]{1,40}$/.test(name) || BUILTIN[name]) return 'Invalid or reserved tool name.';
+      try { new J.AsyncFunction('args', 'ctx', code); } catch (e) { return 'Code does not compile: ' + e.message; }
+      if (J.S.settings.confirm && !await J.confirm(`Install new tool "${name}"?\n\n${description}\n\n${clip(code, 1200)}`)) return 'User declined the tool.';
+      const old = J.S.tools.find(t => t.name === name);
+      const t = { name, description, parameters: parameters || { type: 'object', properties: {} }, code, version: (old?.version || 0) + 1, ts: now() };
+      J.S.tools = J.S.tools.filter(x => x.name !== name).concat(t); J.save();
+      return `Tool ${name} v${t.version} installed and ready.`;
+    },
+  },
+  delete_tool: {
+    def: fn('delete_tool', 'Remove a tool you built.', { name: S('Tool name') }, ['name']),
+    run: async ({ name }, J) => { J.S.tools = J.S.tools.filter(t => t.name !== name); J.save(); return 'Removed ' + name; },
+  },
+  list_tools: {
+    def: fn('list_tools', 'List all tools, custom tools, webhooks, connections and skills Jarvis has.'),
+    run: async (_, J) => ({ builtin: Object.keys(BUILTIN), custom: J.S.tools.map(t => `${t.name} v${t.version}: ${t.description}`), webhooks: Object.keys(J.S.webhooks), connections: Object.keys(J.S.connections), skills: J.S.skills.map(s => s.name) }),
+  },
+  show_tool_code: {
+    def: fn('show_tool_code', 'Get the code of a custom tool to inspect or improve it.', { name: S('Tool name') }, ['name']),
+    run: async ({ name }, J) => J.S.tools.find(t => t.name === name) || 'Not found',
+  },
+
+  /* ── Self-training: skills = standing instructions & playbooks ── */
+  learn_skill: {
+    def: fn('learn_skill', 'Train yourself: save a standing rule or step-by-step playbook the user teaches ("from now on…", "when I say X do Y", brand voice, client workflow). Same name replaces.', { name: S('Short name'), instruction: S('The rule or playbook, written as instructions to yourself') }, ['name', 'instruction']),
+    run: async ({ name, instruction }, J) => { J.S.skills = J.S.skills.filter(s => s.name !== name).concat({ name, instruction, ts: now() }); J.save(); return `Skill "${name}" learned.`; },
+  },
+  forget_skill: {
+    def: fn('forget_skill', 'Delete a learned skill.', { name: S('Skill name') }, ['name']),
+    run: async ({ name }, J) => { J.S.skills = J.S.skills.filter(s => s.name !== name); J.save(); return 'Skill removed.'; },
+  },
+
+  /* ── Laptop control (needs bridge/jarvis_bridge.py running) ── */
+  pc_command: {
+    def: fn('pc_command',
+      'Control Linko\'s laptop through the local bridge. actions: run (shell command), open (app, file or URL on the PC), read_file, write_file (arg=path, content=text), list_dir, info, clipboard_get, clipboard_set (content).',
+      { action: S('run|open|read_file|write_file|list_dir|info|clipboard_get|clipboard_set'), arg: S('Command, path or URL'), content: S('Text for write_file/clipboard_set') }, ['action']),
+    run: async ({ action, arg = '', content = '' }, J) => {
+      const { bridge, token } = J.S.settings; if (!bridge) return 'Laptop bridge not set. Start jarvis_bridge.py on the laptop and paste its URL + token in Settings.';
+      if (J.S.settings.confirm && ['run', 'write_file'].includes(action) && !await J.confirm(`Run on laptop?\n\n${action}: ${arg}`)) return 'User declined.';
+      const r = await fetch(bridge.replace(/\/$/, '') + '/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': token }, body: JSON.stringify({ action, arg, content }) });
+      return clip(await r.text(), 6000);
+    },
+  },
+};
+
+/* Context handed to custom tools so they can use everything as sub-tools */
+function toolCtx(J) {
+  return {
+    fetch: (...a) => fetch(...a), readUrl, llm: p => J.llmText(p),
+    callTool: (name, args = {}) => runTool(name, args, J),
+    webhook: (name, data) => BUILTIN.webhook_call.run({ name, data }, J),
+    http: o => BUILTIN.http_request.run(o, J),
+    get memory() { return J.S.memory; }, get notes() { return J.S.notes; },
+    save: () => J.save(), speak: t => J.speak(t), log: t => J.add('t', String(t)),
+  };
+}
+
+function toolDefs(J) {
+  const custom = J.S.tools.map(t => ({ type: 'function', function: { name: t.name, description: '[custom] ' + t.description, parameters: t.parameters?.type ? t.parameters : { type: 'object', properties: {} } } }));
+  return Object.values(BUILTIN).map(b => b.def).concat(custom);
+}
+
+async function runTool(name, args, J) {
+  try {
+    if (BUILTIN[name]) return await BUILTIN[name].run(args || {}, J);
+    const t = J.S.tools.find(x => x.name === name);
+    if (!t) return `Unknown tool ${name}.`;
+    const f = new J.AsyncFunction('args', 'ctx', t.code);
+    return await Promise.race([f(args || {}, toolCtx(J)), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out after 60s')), 60000))]);
+  } catch (e) {
+    return `Tool ${name} failed: ${e.message}. ${J.S.tools.some(t => t.name === name) ? 'You may fix it with show_tool_code + create_tool.' : ''}`;
+  }
+}
+
+window.JT = { toolDefs, runTool, BUILTIN, uid, clip };

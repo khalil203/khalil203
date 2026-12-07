@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>K.LINKO JARVIS</title>
+<meta name="theme-color" content="#02060c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">K.LINKO <b>JARVIS</b></div>
+  <div class="hbtns">
+    <button id="btnBrain" title="Brain">🧠</button>
+    <button id="btnSettings" title="Settings">⚙</button>
+  </div>
+</header>
+
+<main>
+  <section class="core">
+    <button id="orb" class="orb idle" aria-label="Talk to Jarvis">
+      <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
+      <span class="heart"></span>
+    </button>
+    <div id="status">Tap the core to talk</div>
+  </section>
+  <section id="log" class="log"></section>
+</main>
+
+<form id="chat" autocomplete="off">
+  <input id="msg" placeholder="Type a command… (Thai or English)">
+  <button type="submit">➤</button>
+</form>
+
+<aside id="settings" class="drawer">
+  <h2>Settings <button class="x" data-close>✕</button></h2>
+  <label>Groq API key (free at console.groq.com)<input id="sKey" type="password" placeholder="gsk_..."></label>
+  <label>Brain model
+    <select id="sModel">
+      <option value="openai/gpt-oss-120b">GPT-OSS 120B (smartest)</option>
+      <option value="llama-3.3-70b-versatile">Llama 3.3 70B (balanced)</option>
+      <option value="moonshotai/kimi-k2-instruct-0905">Kimi K2 (tools)</option>
+      <option value="llama-3.1-8b-instant">Llama 3.1 8B (fastest)</option>
+    </select>
+  </label>
+  <label>Custom model id (optional, overrides above)<input id="sModelCustom" placeholder="e.g. qwen/qwen3-32b"></label>
+  <label>Listening language
+    <select id="sLang"><option value="">Auto (Thai + English)</option><option value="en">English</option><option value="th">Thai</option></select>
+  </label>
+  <label class="row"><input id="sWake" type="checkbox"> Only answer when I say "Jarvis"</label>
+  <label class="row"><input id="sConfirm" type="checkbox" checked> Ask before PC commands &amp; installing new tools</label>
+  <label>Voice<select id="sVoice"></select></label>
+  <label>Speech speed<input id="sRate" type="range" min="0.7" max="1.5" step="0.05" value="1.05"></label>
+  <h3>Laptop bridge</h3>
+  <label>Bridge URL<input id="sBridge" placeholder="http://127.0.0.1:8765"></label>
+  <label>Bridge token<input id="sToken" type="password" placeholder="printed when bridge starts"></label>
+  <button id="btnTestBridge" type="button">Test bridge</button>
+  <h3>Backup</h3>
+  <div class="row2">
+    <button id="btnExport" type="button">Export brain</button>
+    <label class="filebtn">Import brain<input id="fImport" type="file" accept=".json" hidden></label>
+  </div>
+  <button id="btnClear" type="button" class="danger">Clear conversation</button>
+</aside>
+
+<aside id="brain" class="drawer">
+  <h2>Brain <button class="x" data-close>✕</button></h2>
+  <nav class="tabs">
+    <button data-tab="memory" class="on">Memory</button>
+    <button data-tab="skills">Skills</button>
+    <button data-tab="tools">Tools</button>
+    <button data-tab="links">Links</button>
+    <button data-tab="notes">Notes</button>
+    <button data-tab="tasks">Tasks</button>
+  </nav>
+  <div id="brainBody"></div>
+</aside>
+
+<script src="tools.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

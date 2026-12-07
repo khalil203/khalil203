@@ -12,6 +12,7 @@ Tunisian living in Thailand 🇹🇳🇹🇭. I build free tools for my own busi
 
 | Project | What it is | Open |
 |---|---|---|
+| 🦾 [K.LINKO JARVIS](jarvis/) | Our own voice AI brain: tools, memory, Make.com, laptop control, builds its own tools. | [Open](https://khalil203.github.io/khalil203/jarvis/) |
 | 🤖 [LINKO-X](https://github.com/khalil203/LINKO-X-) | On-device personal AI agent that runs in the browser. | |
 | 🦾 [Mark-LVII](https://github.com/khalil203/Mark-LVII) | Desktop AI assistant (mirror of FatihMakes/Mark-LVII). | |
 
