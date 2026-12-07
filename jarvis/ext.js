@@ -7,8 +7,8 @@
   /* ── Providers ── */
   const PROVIDERS = {
     groq:   { base: 'https://api.groq.com/openai/v1', key: 'key' },
-    openai: { base: 'https://api.openai.com/v1', key: 'openaiKey', prefer: [/^gpt-5(\.\d+)?$/, /^gpt-5(\.\d+)?-mini$/, /^gpt-5/, /^gpt-4\.1$/, /^gpt-4o$/] },
-    gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: 'geminiKey', prefer: [/gemini-[\d.]+-pro$/, /gemini-[\d.]+-flash$/, /gemini.*pro/, /gemini.*flash/] },
+    openai: { base: 'https://api.openai.com/v1', key: 'openaiKey', prefer: [/^gpt-\d+(\.\d+)?$/, /^gpt-\d+(\.\d+)?-mini$/, /^gpt-/] },
+    gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: 'geminiKey', prefer: [/^gemini-flash-latest$/, /^gemini-[\d.]+-flash$/, /^gemini-pro-latest$/] },
   };
   const modelCache = {};
   async function pickModel(p) {
@@ -17,7 +17,8 @@
     const r = await fetch(P.base + '/models', { headers: { Authorization: 'Bearer ' + key } });
     if (!r.ok) throw new Error(`${p} key rejected (${r.status})`);
     const ids = (await r.json()).data.map(m => m.id.replace(/^models\//, ''));
-    for (const re of P.prefer || []) { const m = ids.filter(i => re.test(i)).sort().pop(); if (m) return modelCache[p] = m; }
+    const ver = i => (i.match(/\d+(\.\d+)?/) || ['0'])[0].split('.').map(Number), newer = (a, b) => { const x = ver(a), y = ver(b); return (x[0] - y[0]) || ((x[1] || 0) - (y[1] || 0)); };
+    for (const re of P.prefer || []) { const m = ids.filter(i => re.test(i)).sort(newer).pop(); if (m) return modelCache[p] = m; }
     return modelCache[p] = ids[0];
   }
   async function claudeModel() {
@@ -33,7 +34,7 @@
     const p = J.S.settings.provider || 'groq', P = PROVIDERS[p];
     return { provider: p, base: P.base, key: J.S.settings[P.key] };
   };
-  J.pickModel = pickModel;
+  J.pickModel = pickModel; J.clearModels = () => Object.keys(modelCache).forEach(k => delete modelCache[k]);
 
   B.ask_ai = {
     def: fn('ask_ai', 'Ask another AI for a second opinion, long writing, deep reasoning or code: chatgpt (OpenAI), claude (Anthropic), gemini (Google). Returns its full answer.',

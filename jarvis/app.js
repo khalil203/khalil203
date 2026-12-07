@@ -76,12 +76,14 @@ async function groqFetch(body, retry = true) {
     if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); setState(state); return groqFetch(body, false); }
     if (E.provider === 'groq' && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   }
-  if (E.provider !== 'groq' && J.S.settings.key && [401, 402, 403, 429].includes(r.status)) {        // other brain out of credits / bad key → free Groq
+  if (E.provider !== 'groq' && retry && r.status === 404) { J.clearModels?.(); const m = await J.pickModel(E.provider).catch(() => null); if (m && m !== body.model && !J.S.settings.modelCustom.trim()) return groqFetch({ ...body, model: m }, false); }
+  if (E.provider !== 'groq' && J.S.settings.key && [401, 402, 403, 404, 429].includes(r.status)) {        // other brain out of credits / bad key → free Groq
     if (!J._fellBack) { J._fellBack = true; J.add('e', `${E.provider} refused (${/credit|quota|billing/i.test(err) ? 'no credits left' : 'error ' + r.status}). Using free Groq instead.`); }
     J.S.settings.provider = 'groq'; const b = { ...body, model: model() }; if (/gpt-oss/.test(b.model)) b.reasoning_effort = 'low'; else delete b.reasoning_effort;
     try { return await groqFetch(b, retry); } finally { J.S.settings.provider = E.provider; }
   }
-  throw new Error(`${E.provider} ${r.status}: ${err.slice(0, 300)}`);
+  let msg = err; try { const j = JSON.parse(err); msg = (Array.isArray(j) ? j[0] : j).error?.message || err; } catch {}
+  throw new Error(`${E.provider} error ${r.status}: ${msg.slice(0, 160)}`);
 }
 J.groqRaw = async body => (await groqFetch(body)).json();
 J.llmText = async prompt => (await J.groqRaw({ model: await brainModel(), messages: [{ role: 'user', content: prompt }], temperature: .4 })).choices[0].message.content || '';
