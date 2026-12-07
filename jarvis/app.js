@@ -76,6 +76,11 @@ async function groqFetch(body, retry = true) {
     if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); setState(state); return groqFetch(body, false); }
     if (E.provider === 'groq' && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   }
+  if (E.provider !== 'groq' && J.S.settings.key && [401, 402, 403, 429].includes(r.status)) {        // other brain out of credits / bad key → free Groq
+    if (!J._fellBack) { J._fellBack = true; J.add('e', `${E.provider} refused (${/credit|quota|billing/i.test(err) ? 'no credits left' : 'error ' + r.status}). Using free Groq instead.`); }
+    J.S.settings.provider = 'groq'; const b = { ...body, model: model() }; if (/gpt-oss/.test(b.model)) b.reasoning_effort = 'low'; else delete b.reasoning_effort;
+    try { return await groqFetch(b, retry); } finally { J.S.settings.provider = E.provider; }
+  }
   throw new Error(`${E.provider} ${r.status}: ${err.slice(0, 300)}`);
 }
 J.groqRaw = async body => (await groqFetch(body)).json();

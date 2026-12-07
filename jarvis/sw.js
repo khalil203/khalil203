@@ -1,5 +1,5 @@
 // Network-first app shell: always fresh from GitHub (revalidated, never stale HTTP cache); cached copy only when offline.
-const C = 'jarvis-v12', SHELL = ['./', 'index.html', 'style.css', 'app.js', 'tools.js', 'core.js', 'ext.js', 'vision.js', 'voice-hd.js', 'icon.svg', 'manifest.webmanifest'];
+const C = 'jarvis-v13', SHELL = ['./', 'index.html', 'style.css', 'app.js', 'tools.js', 'core.js', 'ext.js', 'vision.js', 'voice-hd.js', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('jarvis-') && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
