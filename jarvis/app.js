@@ -67,7 +67,7 @@ async function groqFetch(body, retry = true) {
   if (retry && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   if (r.status === 429 && retry) {
     const wait = +(err.match(/try again in ([\d.]+)s/) || [])[1] || 5;
-    if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); return groqFetch(body, false); }
+    if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); setState(state); return groqFetch(body, false); }
     if (nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   }
   throw new Error(`Groq ${r.status}: ${err.slice(0, 300)}`);

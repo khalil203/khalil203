@@ -191,7 +191,7 @@ const BUILTIN = {
 
   /* ── Eyes: face ID, emotion, camera vision ── */
   see_user: {
-    def: fn('see_user', 'What JARVIS sees right now through the hidden camera: is someone there, who (face ID), facial emotion, estimated age, head pose, current hand gesture.'),
+    def: fn('see_user', 'Quick sensor reading: is someone there, who (face ID), facial emotion, estimated age, head pose, hand gesture. For describing appearance, clothes, objects or the scene, use look_with_camera instead.'),
     run: async (_, J) => {
       const V = J.vision; if (!V?.ready) return 'Camera is off. Ask Linko to tap the 👁 button.';
       return { present: V.present, identity: V.identity, emotion: V.emotion, emotion_confidence: V.emotionScore, age_estimate: V.age, gender_estimate: V.gender, head_pose_deg: V.pose, hand_gesture: V.gesture, known_faces: J.S.faces.map(f => f.name) };
