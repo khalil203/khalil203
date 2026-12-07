@@ -10,7 +10,18 @@
   const label = () => document.querySelector('#builtinMsg');
   const say = t => { progress = t; if (label()) label().textContent = t; };
 
-  J.builtinReady = () => 'gpu' in navigator && st().builtinModel && st().builtinModel !== 'off';
+  // Only strong-enough graphics chips: Apple M-series, NVIDIA, AMD. Older Intel chips freeze the whole browser.
+  let gpuOk = null, gpuName = '';
+  const gpuCheck = (async () => {
+    try {
+      const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); const i = a?.info || {};
+      gpuName = [i.vendor, i.architecture].filter(Boolean).join(' ');
+      gpuOk = !!a && !/intel|swiftshader|llvmpipe|microsoft/i.test(i.vendor || '') && (navigator.deviceMemory || 8) >= 4;
+    } catch { gpuOk = false; }
+    if (!gpuOk && st().builtinModel && st().builtinModel !== 'off') say(`This device's graphics chip (${gpuName || 'unknown'}) is too weak for built-in AI, so JARVIS uses the free online brains instead.`);
+    return gpuOk;
+  })();
+  J.builtinReady = () => gpuOk === true && 'gpu' in navigator && st().builtinModel && st().builtinModel !== 'off';
   J.builtinLoaded = () => !!engine && loadedModel === st().builtinModel;
 
   async function load() {
@@ -18,6 +29,7 @@
     if (engine && loadedModel === model) return engine;
     if (loading) return loading;
     loading = (async () => {
+      if (!(await gpuCheck)) throw new Error('graphics chip too weak for built-in AI');
       if (!('gpu' in navigator)) throw new Error('This browser has no WebGPU. Use Chrome or Edge on a computer.');
       const webllm = await import(WEBLLM);
       if (engine) { try { await engine.unload(); } catch {} engine = null; }
@@ -78,5 +90,5 @@
   const sel = document.querySelector('#sBuiltin');
   if (sel) { sel.disabled = !('gpu' in navigator); sel.addEventListener('change', () => { if (J.builtinReady()) load().catch(() => {}); else say('Off'); }); }
   if (!('gpu' in navigator)) say('Not available in this browser (needs WebGPU: Chrome or Edge on a computer).');
-  else if (J.builtinReady()) say('On. It loads when JARVIS wakes.');
+  else gpuCheck.then(ok => { if (ok && J.builtinReady()) say('On. It loads when JARVIS wakes.'); });
 })();
