@@ -230,7 +230,9 @@ const BUILTIN = {
     run: async ({ action, arg = '', content = '' }, J) => {
       const { bridge, token } = J.S.settings; if (!bridge) return 'Laptop bridge not set. Start jarvis_bridge.py on the laptop and paste its URL + token in Settings.';
       if (J.S.settings.confirm && ['run', 'write_file'].includes(action) && !await J.confirm(`Run on laptop?\n\n${action}: ${arg}`)) return 'User declined.';
-      const r = await fetch(bridge.replace(/\/$/, '') + '/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': token }, body: JSON.stringify({ action, arg, content }) });
+      let r; try { r = await fetch(bridge.replace(/\/$/, '') + '/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': token }, body: JSON.stringify({ action, arg, content }) }); }
+      catch { return 'This computer is not linked to JARVIS yet. To control it, open the JARVIS desktop app on it (Menu → Get the desktop app; on a Mac first open: right-click → Open). For jobs that do not need this computer, use cloud_run instead.'; }
+      if (r.status === 401) return 'The link to this computer has the wrong token. Close and reopen the JARVIS desktop app to relink.';
       return clip(await r.text(), 6000);
     },
   },
