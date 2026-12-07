@@ -8,15 +8,25 @@
   const PROVIDERS = {
     groq:   { base: 'https://api.groq.com/openai/v1', key: 'key' },
     openai: { base: 'https://api.openai.com/v1', key: 'openaiKey', prefer: [/^gpt-\d+(\.\d+)?$/, /^gpt-\d+(\.\d+)?-mini$/, /^gpt-/] },
+    cerebras: { base: 'https://api.cerebras.ai/v1', key: 'cerebrasKey', prefer: [/^gpt-oss-120b$/, /qwen.*235b/i, /llama-?3\.3-70b/i, /llama/i] },
+    openrouter: { base: 'https://openrouter.ai/api/v1', key: 'openrouterKey' },
+    local: { base: '', key: null, prefer: [/gpt-oss/, /qwen3/, /llama3\.[123]/, /mistral|gemma/] },
     gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: 'geminiKey', prefer: [/^gemini-flash-latest$/, /^gemini-[\d.]+-flash$/, /^gemini-pro-latest$/] },
   };
   const modelCache = {};
   async function pickModel(p) {
     if (modelCache[p]) return modelCache[p];
-    const P = PROVIDERS[p], key = J.S.settings[P.key];
-    const r = await fetch(P.base + '/models', { headers: { Authorization: 'Bearer ' + key } });
+    const I = J.providerInfo(p);
+    const r = await fetch(I.base + '/models', { headers: I.headers, signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error(`${p} key rejected (${r.status})`);
-    const ids = (await r.json()).data.map(m => m.id.replace(/^models\//, ''));
+    let list = (await r.json()).data;
+    if (p === 'openrouter') {                     // only free models that can use tools
+      list = list.filter(m => /:free$/.test(m.id) && (m.supported_parameters || []).includes('tools'));
+      const pref = [/gpt-oss-120b/, /qwen3/, /deepseek/, /llama-3\.3-70b/, /./];
+      for (const re of pref) { const m = list.find(x => re.test(x.id)); if (m) return modelCache[p] = m.id; }
+      throw new Error('no free tool models on OpenRouter right now');
+    }
+    const ids = list.map(m => m.id.replace(/^models\//, ''));
     const ver = i => (i.match(/\d+(\.\d+)?/) || ['0'])[0].split('.').map(Number), newer = (a, b) => { const x = ver(a), y = ver(b); return (x[0] - y[0]) || ((x[1] || 0) - (y[1] || 0)); };
     for (const re of P.prefer || []) { const m = ids.filter(i => re.test(i)).sort(newer).pop(); if (m) return modelCache[p] = m; }
     return modelCache[p] = ids[0];
@@ -30,8 +40,25 @@
   }
   const claudeHeaders = () => ({ 'x-api-key': J.S.settings.anthropicKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' });
 
+  const desktop = /Electron/.test(navigator.userAgent);
+  J.providerInfo = p => {
+    const s = J.S.settings;
+    if (p === 'pollinations') return { url: 'https://text.pollinations.ai/openai', base: '', headers: {}, noTools: true };
+    if (p === 'local') {
+      const base = s.localUrl || (desktop && s.bridge ? s.bridge.replace(/\/$/, '') + '/ollama/v1' : 'http://localhost:11434/v1');
+      return { base, url: base + '/chat/completions', headers: desktop && !s.localUrl ? { Authorization: 'Bearer ' + s.token } : {} };
+    }
+    const P = PROVIDERS[p], key = s[P.key];
+    return { base: P.base, url: P.base + '/chat/completions', headers: { Authorization: 'Bearer ' + key }, key };
+  };
+  const has = p => p === 'pollinations' || (p === 'local' ? J.S.settings.localAI : !!J.S.settings[PROVIDERS[p]?.key]);
+  J.chain = () => {
+    const auto = ['groq', 'cerebras', 'gemini', 'openrouter', 'local', 'openai', 'pollinations'];
+    const first = J.S.settings.provider && J.S.settings.provider !== 'auto' ? [J.S.settings.provider] : [];
+    return [...new Set([...first, ...auto])].filter(has);
+  };
   J.brainEndpoint = () => {
-    const p = J.S.settings.provider || 'groq', P = PROVIDERS[p];
+    const p = J.S.settings.provider || 'groq', P = PROVIDERS[p] || PROVIDERS.groq;
     return { provider: p, base: P.base, key: J.S.settings[P.key] };
   };
   J.geminiLadder = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-pro-latest'];
@@ -153,6 +180,9 @@
     sOpenai: async v => (await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
     sGemini: async v => (await fetch('https://generativelanguage.googleapis.com/v1beta/openai/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
     sAnthropic: async v => (await fetch('https://api.anthropic.com/v1/models', { headers: { ...claudeHeaders(), 'x-api-key': v } })).ok,
+    sCerebras: async v => (await fetch('https://api.cerebras.ai/v1/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
+    sOpenrouter: async v => (await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: 'Bearer ' + v } })).ok,
+    sLocalUrl: async () => !!(await pickModel('local').catch(() => null)),
     sGh: async v => (await fetch('https://api.github.com/user', { headers: { Authorization: 'Bearer ' + v } })).ok,
     sToken: async () => /^Connected/.test(String(await JT.runTool('pc_command', { action: 'info' }, J))),
   };

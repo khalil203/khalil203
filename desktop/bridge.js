@@ -33,9 +33,18 @@ function start() {
   const TOKEN = getToken();
   const server = http.createServer((req, res) => {
     const o = req.headers.origin || '';
-    if (ORIGINS.has(o)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Jarvis-Token'); res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS'); res.setHeader('Access-Control-Allow-Private-Network', 'true'); }
+    if (ORIGINS.has(o)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Jarvis-Token, Authorization'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'); res.setHeader('Access-Control-Allow-Private-Network', 'true'); }
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     const reply = (c, t) => { res.writeHead(c, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(t); };
+    if (req.url.startsWith('/ollama/')) {                 // local AI proxy: page -> bridge -> Ollama (no CORS setup needed)
+      const auth = String(req.headers.authorization || '').replace(/^Bearer /, ''), g = Buffer.from(auth), w = Buffer.from(TOKEN);
+      if (g.length !== w.length || !crypto.timingSafeEqual(g, w)) return reply(401, 'Bad token.');
+      const up = http.request({ host: '127.0.0.1', port: 11434, path: req.url.slice(7), method: req.method, headers: { 'content-type': req.headers['content-type'] || 'application/json' } }, ur => {
+        res.writeHead(ur.statusCode, { 'Content-Type': ur.headers['content-type'] || 'application/json' }); ur.pipe(res);
+      });
+      up.on('error', () => reply(502, JSON.stringify({ error: { message: 'Local AI is not running. Install Ollama from ollama.com and run: ollama pull qwen3:8b' } })));
+      return req.pipe(up);
+    }
     if (req.method !== 'POST' || req.url !== '/cmd') return reply(404, 'not found');
     const got = Buffer.from(String(req.headers['x-jarvis-token'] || '')), want = Buffer.from(TOKEN);
     if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return reply(401, 'Bad token.');

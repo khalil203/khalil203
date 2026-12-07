@@ -13,7 +13,7 @@ const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.h
 
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
-              city: 'Bangkok', provider: 'groq', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
+              city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
   memory: [], notes: [], tasks: [], reminders: [], skills: [], tools: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
 const J = {
@@ -65,36 +65,56 @@ const model = () => { const m = J.S.settings.modelCustom.trim() || J.S.settings.
 const onGroq = () => (J.S.settings.provider || 'groq') === 'groq';
 const brainModel = async () => onGroq() ? model() : (J.S.settings.modelCustom.trim() || await J.pickModel(J.S.settings.provider));
 
-async function groqFetch(body, retry = true) {
-  const E = J.brainEndpoint();
-  if (!E.key) throw new Error(`No API key for ${E.provider}. Add it in Settings.`);
-  const r = await fetch(E.base + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(60000), headers: { Authorization: 'Bearer ' + E.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.ok) return r;
-  const err = await r.text();
-  if (retry && r.status === 400 && /tool_use_failed|failed_generation/.test(err)) return groqFetch(body, false);
-  if (retry && r.status === 400 && /reasoning_effort/.test(err)) { const { reasoning_effort, ...b } = body; return groqFetch(b, false); }
-  if (retry && E.provider === 'groq' && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
-  if (r.status === 429 && retry) {
-    const t = err.match(/try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/) || [], wait = t[0] ? (+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0) : 5;
-    if (/per day|TPD|RPD/.test(err)) { markOut(body.model); const n = nextModel(body.model); if (n) { J.add('t', `Free daily limit used on ${body.model.split('/').pop()}; using ${n.split('/').pop()} until it resets.`); const b = { ...body, model: n }; if (!/gpt-oss/.test(n)) delete b.reasoning_effort; return groqFetch(b, retry); } }
-    if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); setState(state); return groqFetch(body, false); }
-    if (E.provider === 'groq' && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
+/* Brain router: tries each free AI service in order, moving on when one is busy, out of quota or failing. */
+const coolKey = 'jarvis.cool';
+const cools = () => { try { return JSON.parse(localStorage.getItem(coolKey) || '{}'); } catch { return {}; } };
+const cool = (p, ms) => { const c = cools(); c[p] = Date.now() + ms; localStorage.setItem(coolKey, JSON.stringify(c)); };
+const untilTomorrow = () => { const d = new Date(); d.setHours(24, 5, 0, 0); return d - Date.now(); };
+async function modelsFor(p) {
+  if (p === 'groq') { const first = model(); return [first, ...FALLBACKS.filter(x => x !== first && (!available || available.has(x)))].filter(m => !dayOut().m.includes(m)); }
+  if (J.S.settings.provider === p && J.S.settings.modelCustom.trim()) return [J.S.settings.modelCustom.trim()];
+  const m = await J.pickModel(p).catch(() => null);
+  return p === 'gemini' ? [...new Set([m, ...J.geminiLadder].filter(Boolean))] : [m].filter(Boolean);
+}
+async function groqFetch(body) {
+  const chain = J.chain(), errs = [];
+  for (const p of chain) {
+    if ((cools()[p] || 0) > Date.now()) { errs.push(`${p}: resting`); continue; }
+    const P = J.providerInfo(p);
+    for (const m of await modelsFor(p)) {
+      let b = { ...body, model: m };
+      if (!/gpt-oss/.test(m)) delete b.reasoning_effort;
+      if (P.noTools) { delete b.tools; delete b.tool_choice; b.messages = b.messages.filter(x => x.role !== 'tool').map(x => x.tool_calls ? { role: 'assistant', content: x.content || '' } : x); }
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let r;
+        try { r = await fetch(P.url, { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify(b) }); }
+        catch (e) { errs.push(`${p}: ${e.name === 'TimeoutError' ? 'timed out' : 'unreachable'}`); break; }
+        if (r.ok) {
+          const label = `${p} · ${m.split('/').pop()}`;
+          if (J.activeBrain !== label) { if (J.activeBrain && p !== chain[0]) J.add('t', `Switched brain to ${label}.`); J.activeBrain = label; try { hud(); } catch {} }
+          return r;
+        }
+        const err = await r.text();
+        if (attempt === 0 && r.status === 400 && /tool_use_failed|failed_generation/.test(err)) continue;            // malformed tool call: retry once
+        if (attempt === 0 && r.status === 400 && /reasoning_effort/.test(err)) { delete b.reasoning_effort; continue; }
+        if (r.status === 429) {
+          const t = err.match(/try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/) || [], wait = t[0] ? (+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0) : 0;
+          if (/per day|TPD|RPD|daily|quota/i.test(err)) { if (p === 'groq') markOut(m); else cool(p, untilTomorrow()); }
+          else if (attempt === 0 && wait && wait <= 8) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); setState(state); continue; }
+          else if (p !== 'groq') cool(p, Math.max(60, wait) * 1000);
+        }
+        if ([401, 402, 403].includes(r.status)) cool(p, /credit|billing|balance/i.test(err) ? untilTomorrow() : 3600e3);
+        let msg = err; try { const j = JSON.parse(err); msg = (Array.isArray(j) ? j[0] : j).error?.message || j.message || err; } catch {}
+        errs.push(`${p} ${r.status}: ${String(msg).slice(0, 90)}`);
+        break;
+      }
+      if ((cools()[p] || 0) > Date.now()) break;          // provider is resting: skip its other models
+    }
   }
-  if (E.provider === 'gemini' && (r.status >= 500 || r.status === 429)) {      // Gemini busy: try the next Gemini model first
-    const next = J.geminiLadder.find((m, i) => i > J.geminiLadder.indexOf(body.model) && m !== body.model) || (!J.geminiLadder.includes(body.model) && J.geminiLadder[0]);
-    if (next && !J.S.settings.modelCustom.trim()) return groqFetch({ ...body, model: next }, retry);
-  }
-  if (E.provider !== 'groq' && retry && r.status === 404) { J.clearModels?.(); const m = await J.pickModel(E.provider).catch(() => null); if (m && m !== body.model && !J.S.settings.modelCustom.trim()) return groqFetch({ ...body, model: m }, false); }
-  if (E.provider !== 'groq' && J.S.settings.key && ([401, 402, 403, 404, 429].includes(r.status) || r.status >= 500 || (r.status === 400 && /thought_signature|function|tool/i.test(err)))) {        // other brain out of credits / bad key → free Groq
-    if (!J._fellBack) { J._fellBack = true; J.add('e', `${E.provider} refused (${/credit|quota|billing/i.test(err) ? 'no credits left' : r.status >= 500 ? 'busy right now' : 'error ' + r.status}). Using free Groq instead.`); }
-    J.S.settings.provider = 'groq'; const b = { ...body, model: model() }; if (/gpt-oss/.test(b.model)) b.reasoning_effort = 'low'; else delete b.reasoning_effort;
-    try { return await groqFetch(b, retry); } finally { J.S.settings.provider = E.provider; }
-  }
-  let msg = err; try { const j = JSON.parse(err); msg = (Array.isArray(j) ? j[0] : j).error?.message || err; } catch {}
-  throw new Error(`${E.provider} error ${r.status}: ${msg.slice(0, 160)}`);
+  throw new Error('All AI services are busy or out of free quota right now. ' + (errs.at(-1) || ''));
 }
 J.groqRaw = async body => (await groqFetch(body)).json();
-J.llmText = async prompt => (await J.groqRaw({ model: await brainModel(), messages: [{ role: 'user', content: prompt }], temperature: .4 })).choices[0].message.content || '';
+J.llmText = async prompt => (await J.groqRaw({ model: '', messages: [{ role: 'user', content: prompt }], temperature: .4 })).choices[0].message.content || '';
 
 async function* sse(resp) {
   const rd = resp.body.getReader(), dec = new TextDecoder(); let buf = '';
@@ -147,13 +167,14 @@ async function ask(text) {
     let full = false;
     for (let step = 0, glitches = 0; step < 8; step++) {
       try {
-      const body = { model: await brainModel(), messages: msgs, tools: toolsFor(text, full), tool_choice: 'auto', temperature: .5, max_completion_tokens: 2048, stream: true };
+      const body = { model: '', messages: msgs, tools: toolsFor(text, full), tool_choice: 'auto', temperature: .5, max_completion_tokens: 2048, stream: true };
       if (/gpt-oss/.test(body.model)) body.reasoning_effort = 'low';
       const resp = await groqFetch(body);
       let content = '', pending = '', calls = [], inCode = false;
-      for await (const ch of sse(resp)) {
+      const chunks = /json/.test(resp.headers.get('content-type') || '') ? (async function* () { const d = await resp.json(); yield { choices: [{ delta: d.choices?.[0]?.message || {} }] }; })() : sse(resp);
+      for await (const ch of chunks) {
         if (ch.error) throw new Error(ch.error.message || 'stream error');
-        const d = ch.choices?.[0]?.delta || {};
+        const d = ch.choices?.[0]?.delta || {}; if (d.tool_calls) d.tool_calls.forEach((t, i) => t.index ??= i);
         if (d.content) {
           content += d.content; caption(content);
           if (!inCode) pending += d.content;
@@ -460,7 +481,7 @@ $('#btnSettings').onclick = () => openDrawer('settings');
 $('#btnBrain').onclick = () => openDrawer('brain');
 
 const binds = { sKey: 'key', sModel: 'model', sModelCustom: 'modelCustom', sVisionModel: 'visionModel', sLang: 'lang', sWake: 'wake', sConfirm: 'confirm', sVoice: 'voice', sRate: 'rate',
-  sCity: 'city', sVoiceEngine: 'voiceEngine', sOrpheusVoice: 'orpheusVoice', sProvider: 'provider', sOpenai: 'openaiKey', sAnthropic: 'anthropicKey', sGemini: 'geminiKey', sGh: 'ghToken', sGhRepo: 'ghRepo', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
+  sCity: 'city', sVoiceEngine: 'voiceEngine', sOrpheusVoice: 'orpheusVoice', sProvider: 'provider', sCerebras: 'cerebrasKey', sOpenrouter: 'openrouterKey', sLocal: 'localAI', sLocalUrl: 'localUrl', sOpenai: 'openaiKey', sAnthropic: 'anthropicKey', sGemini: 'geminiKey', sGh: 'ghToken', sGhRepo: 'ghRepo', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
 $('#sHdVoice').innerHTML = Object.entries({ bm_george: 'George (British man)', bm_fable: 'Fable (British man)', am_michael: 'Michael (American man)', af_heart: 'Heart (warm woman)', bf_emma: 'Emma (British woman)' }).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 for (const [id, k] of Object.entries(binds)) {
   const el = $('#' + id); if (el.type === 'checkbox') el.checked = !!J.S.settings[k]; else el.value = J.S.settings[k] ?? '';
@@ -525,7 +546,7 @@ function hud() {
   const open = J.S.tasks.filter(t => !t.done);
   $('#hudTasks').innerHTML = open.slice(0, 6).map(t => `<li>${esc(t.text)}</li>`).join('') || '<li class="none">Nothing open</li>';
   if (!J.brainEndpoint) return;
-  $('#hudModel').textContent = !J.brainEndpoint().key ? 'No key' : onGroq() ? model().split('/').pop() : J.S.settings.provider;
+  $('#hudModel').textContent = J.activeBrain || (J.S.settings.provider === 'auto' ? 'Auto (free chain)' : J.S.settings.provider);
   $('#hudBridge').textContent = bridgeOk ? 'Linked' : 'Not linked'; $('#hudBridge').classList.toggle('ok', bridgeOk);
   $('#hudMem').textContent = `${J.S.memory.length} facts, ${J.S.skills.length} skills, ${J.S.tools.length} tools`;
 }

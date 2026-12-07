@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 <div id="boot">
@@ -116,8 +116,12 @@
 
   <h3>Connections</h3>
   <label>Main brain
-    <select id="sProvider"><option value="groq">Groq (free)</option><option value="openai">ChatGPT (OpenAI API key)</option><option value="gemini">Gemini (Google AI key)</option></select>
+    <select id="sProvider"><option value="auto">Auto: free chain, switches when one runs out</option><option value="groq">Groq first</option><option value="cerebras">Cerebras first</option><option value="gemini">Gemini first</option><option value="openrouter">OpenRouter first</option><option value="local">Local AI first (unlimited)</option><option value="openai">ChatGPT first (paid)</option></select>
   </label>
+  <label>Cerebras key (free, 1 million tokens a day)<input id="sCerebras" type="password" placeholder="csk-..."></label>
+  <label>OpenRouter key (free models)<input id="sOpenrouter" type="password" placeholder="sk-or-..."></label>
+  <label class="row"><input id="sLocal" type="checkbox"> Local AI on this computer (Ollama, unlimited)</label>
+  <label>Local AI address (leave empty in the desktop app)<input id="sLocalUrl" placeholder="http://localhost:11434/v1"></label>
   <label>ChatGPT: OpenAI API key<input id="sOpenai" type="password" placeholder="sk-..."></label>
   <label>Claude: Anthropic API key<input id="sAnthropic" type="password" placeholder="sk-ant-..."></label>
   <label>Gemini: Google AI Studio key (free tier)<input id="sGemini" type="password" placeholder="AIza..."></label>
@@ -173,10 +177,10 @@
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=21"></script>
-<script src="tools.js?v=21"></script>
-<script src="app.js?v=21"></script>
-<script src="ext.js?v=21"></script>
-<script src="files.js?v=21"></script>
+<script src="core.js?v=22"></script>
+<script src="tools.js?v=22"></script>
+<script src="app.js?v=22"></script>
+<script src="ext.js?v=22"></script>
+<script src="files.js?v=22"></script>
 </body>
 </html>
