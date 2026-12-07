@@ -22,7 +22,7 @@
       const webllm = await import(WEBLLM);
       if (engine) { try { await engine.unload(); } catch {} engine = null; }
       say('Downloading built-in AI… 0%');
-      const e = await webllm.CreateMLCEngine(model, { initProgressCallback: p => say(p.progress >= 1 ? 'Built-in AI ready' : `Downloading built-in AI… ${Math.round(p.progress * 100)}% (first time only)`) }, { context_window_size: 8192 });
+      const e = await webllm.CreateWebWorkerMLCEngine(new Worker(new URL('builtin-worker.js', location.href), { type: 'module' }), model, { initProgressCallback: p => say(p.progress >= 1 ? 'Built-in AI ready' : `Downloading built-in AI… ${Math.round(p.progress * 100)}% (first time only)`) }, { context_window_size: 8192 });
       engine = e; loadedModel = model; say('Built-in AI ready: ' + model.split('-q')[0]);
       try { hud(); } catch {}
       return e;
