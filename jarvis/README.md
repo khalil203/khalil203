@@ -4,8 +4,8 @@ Our own voice AI assistant — the main brain for work. Built from scratch, 100%
 
 **Open:** https://khalil203.github.io/khalil203/jarvis/ (phone or laptop, installable as an app)
 
-## Face, eyes and hands
-- **Robot face**: animated eyes that follow you, blink, show moods and move the LED mouth as it talks.
+## Interface, eyes and hands
+- **Holographic core**: a particle sphere that breathes when idle, opens up when listening, swirls when thinking, ripples with its voice and turns toward you. Clock ring, live voice meter, and side panels show weather, vision, tasks and system status. Text controls only.
 - **Real-time voice**: streams answers sentence by sentence. Talk over it to interrupt (best with headphones), or make a fist.
 - **Face ID**: say "learn my face". It greets you by name and says "welcome back" when you come back to the screen.
 - **Emotion reading**: reads your facial emotion, mirrors it on its face and softens its tone when you look tired or sad.
@@ -45,5 +45,5 @@ Paste the printed URL and token into ⚙ Settings → Laptop bridge → Test bri
 Only runs on 127.0.0.1, needs the token, and JARVIS asks before running commands.
 
 ## Files
-`index.html` UI · `face.js` robot face · `app.js` brain, real-time voice loop · `vision.js` face and hands · `voice-hd.js` neural voice · `tools.js` tools · `bridge/jarvis_bridge.py` laptop bridge.
+`index.html` UI · `core.js` holographic core · `app.js` brain, real-time voice loop · `vision.js` face and hands · `voice-hd.js` neural voice · `tools.js` tools · `bridge/jarvis_bridge.py` laptop bridge.
 Brain data stays in your browser — use ⚙ Export brain to back it up or move it to another device.

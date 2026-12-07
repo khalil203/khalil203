@@ -4,52 +4,67 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>K.LINKO JARVIS</title>
-<meta name="theme-color" content="#0d0f1f">
+<meta name="theme-color" content="#020812">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="boot">
-  <div class="bootcore"><span></span><span></span><span></span></div>
-  <p class="bootname">JARVIS</p>
-  <button id="btnWake">Wake JARVIS</button>
-  <p class="bootnote">Uses your microphone and camera. Face data stays on this device.</p>
+  <pre id="bootLog" aria-live="polite"></pre>
+  <button id="btnWake">Begin</button>
 </div>
 
 <header>
-  <div class="chips">
-    <span id="chipId" class="chip" hidden></span>
-    <span id="chipMood" class="chip" hidden></span>
-    <span id="chipHand" class="chip" hidden></span>
-  </div>
-  <div class="hbtns">
-    <button id="btnBrain" title="Brain" aria-label="Brain">🧠</button>
-    <button id="btnSettings" title="Settings" aria-label="Settings">⚙</button>
-  </div>
+  <div class="clock"><div id="clock">--:--</div><div id="date"></div></div>
+  <div class="wx" id="wx"></div>
 </header>
 
+<aside class="hud left">
+  <section>
+    <h4>Vision</h4>
+    <dl><dt>Person</dt><dd id="vId">Camera off</dd><dt>Mood</dt><dd id="vMood">—</dd><dt>Hand</dt><dd id="vHand">—</dd></dl>
+  </section>
+  <section>
+    <h4>System</h4>
+    <dl><dt>Brain</dt><dd id="hudModel">—</dd><dt>Laptop</dt><dd id="hudBridge">Not linked</dd><dt>Memory</dt><dd id="hudMem">—</dd></dl>
+  </section>
+</aside>
+
+<aside class="hud right">
+  <section>
+    <h4>Open tasks</h4>
+    <ol id="hudTasks"></ol>
+  </section>
+</aside>
+
 <main>
-  <div class="stage"><canvas id="face" aria-label="JARVIS face"></canvas></div>
-  <p id="status">Sleeping</p>
-  <p id="caption" aria-live="polite"></p>
+  <canvas id="core" aria-label="JARVIS"></canvas>
+  <p id="status">Offline</p>
 </main>
 
-<nav class="dock">
-  <button id="btnMic" class="round" aria-label="Talk">🎙</button>
-  <button id="btnEye" class="round" aria-label="Vision">👁</button>
-  <button id="btnHand" class="round" aria-label="Hand control">✋</button>
-  <button id="btnChat" class="round" aria-label="Chat">💬</button>
+<div class="talk">
+  <p id="heard"></p>
+  <p id="caption" aria-live="polite"></p>
+</div>
+
+<nav class="bar">
+  <button id="btnMic">Mic off</button>
+  <button id="btnEye">Camera</button>
+  <button id="btnHand">Hands</button>
+  <button id="btnChat">Log</button>
+  <button id="btnBrain">Brain</button>
+  <button id="btnSettings">Settings</button>
 </nav>
 
 <section id="sheet" class="sheet">
   <div class="grab" data-closesheet></div>
   <div id="log" class="log"></div>
   <form id="chat" autocomplete="off">
-    <input id="msg" placeholder="Type to JARVIS, Thai or English">
-    <button type="submit" aria-label="Send">Send</button>
+    <input id="msg" placeholder="Type a command">
+    <button type="submit">Send</button>
   </form>
 </section>
 
@@ -57,12 +72,12 @@
 
 <div id="ask" class="ask" hidden>
   <p id="askText"></p>
-  <p class="askhint">Say yes or no, show 👍 or 👎, or tap</p>
-  <div class="row2"><button id="askYes">Yes</button><button id="askNo" class="ghost">No</button></div>
+  <p class="askhint">Say yes or no, thumbs up or down, or tap.</p>
+  <div class="row2"><button id="askYes">Yes</button><button id="askNo">No</button></div>
 </div>
 
 <aside id="settings" class="drawer">
-  <h2>Settings <button class="x" data-close aria-label="Close">✕</button></h2>
+  <h2>Settings <button class="x" data-close>Close</button></h2>
   <label>Groq API key (free at console.groq.com)<input id="sKey" type="password" placeholder="gsk_..."></label>
   <label>Brain model
     <select id="sModel">
@@ -73,21 +88,22 @@
     </select>
   </label>
   <label>Custom model id (optional)<input id="sModelCustom" placeholder="e.g. qwen/qwen3-32b"></label>
-  <label>Vision model (for "look at this")<input id="sVisionModel" placeholder="meta-llama/llama-4-scout-17b-16e-instruct"></label>
+  <label>Vision model<input id="sVisionModel" placeholder="meta-llama/llama-4-scout-17b-16e-instruct"></label>
+  <label>Weather city<input id="sCity" placeholder="Bangkok"></label>
 
   <h3>Voice</h3>
   <label>Listening language
-    <select id="sLang"><option value="">Auto (Thai + English)</option><option value="en">English</option><option value="th">Thai</option></select>
+    <select id="sLang"><option value="">Auto (Thai and English)</option><option value="en">English</option><option value="th">Thai</option></select>
   </label>
-  <label class="row"><input id="sHd" type="checkbox"> Natural neural voice for English (downloads 90 MB once)</label>
+  <label class="row"><input id="sHd" type="checkbox"> Natural neural voice for English (90 MB, one time)</label>
   <label>Neural voice<select id="sHdVoice"></select></label>
   <label>Device voice (Thai and fallback)<select id="sVoice"></select></label>
   <label>Speech speed<input id="sRate" type="range" min="0.7" max="1.5" step="0.05"></label>
   <label class="row"><input id="sBarge" type="checkbox"> Let me interrupt by talking (best with headphones)</label>
   <label class="row"><input id="sWake" type="checkbox"> Only answer when I say "Jarvis"</label>
 
-  <h3>Vision &amp; hands</h3>
-  <label class="row"><input id="sVision" type="checkbox"> Camera on when JARVIS wakes (hidden, no preview)</label>
+  <h3>Vision and hands</h3>
+  <label class="row"><input id="sVision" type="checkbox"> Camera on at start (hidden, no preview)</label>
   <label class="row"><input id="sHands" type="checkbox"> Hand control</label>
   <div id="faceList"></div>
   <button id="btnLearnFace" type="button">Learn my face</button>
@@ -109,7 +125,7 @@
 </aside>
 
 <aside id="brain" class="drawer">
-  <h2>Brain <button class="x" data-close aria-label="Close">✕</button></h2>
+  <h2>Brain <button class="x" data-close>Close</button></h2>
   <nav class="tabs">
     <button data-tab="memory" class="on">Memory</button>
     <button data-tab="skills">Skills</button>
@@ -121,7 +137,7 @@
   <div id="brainBody"></div>
 </aside>
 
-<script src="face.js"></script>
+<script src="core.js"></script>
 <script src="tools.js"></script>
 <script src="app.js"></script>
 </body>

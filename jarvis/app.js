@@ -8,13 +8,13 @@ const FALLBACK_MODEL = 'llama-3.3-70b-versatile';
 
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
-              hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
+              city: 'Bangkok', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
   memory: [], notes: [], tasks: [], reminders: [], skills: [], tools: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
 const J = {
   S: (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s ? { ...structuredClone(DEFAULT), ...s, settings: { ...DEFAULT.settings, ...s.settings } } : structuredClone(DEFAULT); } catch { return structuredClone(DEFAULT); } })(),
   AsyncFunction: Object.getPrototypeOf(async function () {}).constructor,
-  save() { localStorage.setItem(KEY, JSON.stringify(J.S)); if ($('#brain').classList.contains('open')) renderBrain(); },
+  save() { localStorage.setItem(KEY, JSON.stringify(J.S)); if ($('#brain').classList.contains('open')) renderBrain(); try { hud(); } catch {} },
 };
 window.J = J;
 
@@ -22,13 +22,15 @@ window.J = J;
 const logEl = $('#log');
 J.add = (who, text) => { const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = text; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; return d; };
 const caption = t => { $('#caption').textContent = t.length > 240 ? '…' + t.slice(-240) : t; };
+const heard = t => { $('#heard').textContent = t; };
+const micBtn = () => { $('#btnMic').classList.toggle('on', micOn); $('#btnMic').textContent = micOn ? 'Mic on' : 'Mic off'; };
 let state = 'sleeping';
 function setState(s, text) {
   state = s; $('#status').textContent = text || { idle: 'Ready', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Sleeping' }[s] || s;
   const em = J.vision?.present ? J.vision.emotion : 'neutral';
   const mirror = { happy: 'happy', sad: 'sad', surprise: 'surprised' }[em] || 'neutral';
-  Face.mood(s === 'speaking' ? (em === 'happy' ? 'happy' : 'neutral') : s === 'idle' ? mirror : s);
-  $('#btnMic').classList.toggle('live', micOn);
+  Face.mood(s === 'idle' ? (mirror === 'neutral' ? 'idle' : mirror) : s);
+  micBtn();
 }
 
 /* ── Brain ──────────────────────────────────── */
@@ -151,7 +153,7 @@ let loudSince = 0;
 function meter() {
   const b = new Float32Array(micAnalyser.fftSize), o = new Uint8Array(outAnalyser.fftSize);
   const tick = () => {
-    micAnalyser.getFloatTimeDomainData(b); micLevel = Math.sqrt(b.reduce((a, x) => a + x * x, 0) / b.length);
+    micAnalyser.getFloatTimeDomainData(b); micLevel = Math.sqrt(b.reduce((a, x) => a + x * x, 0) / b.length); Face._mic = speaking ? 0 : Math.min(1, micLevel * 9);
     if (!speaking && state !== 'listening') noise = noise * .98 + micLevel * .02;    // learn room noise
     if (hdPlaying) { outAnalyser.getByteTimeDomainData(o); let m = 0; for (const v of o) m = Math.max(m, Math.abs(v - 128)); Face.talk(Math.min(1, m / 50)); }
     // barge-in: user talks over JARVIS
@@ -249,12 +251,12 @@ async function conversation() {
       if (J.S.settings.wake) { if (!/jarvis|จาร์วิส|จาวิส/i.test(t)) continue; t = t.replace(/^\W*(hey\s+)?jarvis[,!.]?\s*/i, '') || 'Yes?'; }
       if (/^(stop|be quiet|quiet|shut up|enough)[.!]?$/i.test(t)) { J.stopSpeaking(); continue; }
       if (/^(goodbye|bye|go to sleep|sleep|that'?s all)[.!]?$/i.test(t)) { setMic(false); J.say('Standing by, Sir.'); break; }
-      J.add('u', t); caption('“' + t + '”'); await ask(t);
+      J.add('u', t); heard(t); caption(''); await ask(t);
     } catch (e) { J.add('e', e.message); await sleep(1500); }
   }
 }
 function setMic(on) {
-  micOn = on; $('#btnMic').classList.toggle('live', on);
+  micOn = on; micBtn();
   if (on) { conversation(); if (!busy && !speaking) setState('listening'); } else if (!busy && !speaking) setState('idle');
 }
 
@@ -287,14 +289,14 @@ async function startEyes() {
     return J.vision;
   } catch (e) { $('#btnEye').classList.remove('on'); J.add('e', 'Camera: ' + e.message); J.vision = null; }
 }
-function stopEyes() { J.vision?.stop?.(); J.vision = null; $('#btnEye').classList.remove('on'); ['#chipId', '#chipMood', '#chipHand'].forEach(s => $(s).hidden = true); $('#cursor').hidden = true; Face.untrack(); Face.recognized(false); }
+function stopEyes() { J.vision?.stop?.(); J.vision = null; $('#btnEye').classList.remove('on'); $('#vId').textContent = 'Camera off'; $('#vMood').textContent = '—'; $('#vHand').textContent = '—'; $('#cursor').hidden = true; Face.untrack(); Face.recognized(false); }
 
-const EMO = { happy: '😊 happy', sad: '😔 sad', angry: '😠 angry', surprise: '😮 surprised', fear: '😟 worried', disgust: '😖 uneasy', neutral: '😐 calm' };
+const EMO = { happy: 'Happy', sad: 'Sad', angry: 'Angry', surprise: 'Surprised', fear: 'Worried', disgust: 'Uneasy', neutral: 'Calm' };
 J.onVision = V => {
   const id = V.identity, known = id && id.name !== 'unknown';
-  $('#chipId').hidden = !V.present; $('#chipId').textContent = known ? `${id.name} ✓` : J.S.faces.length ? 'Unknown face' : 'Face seen';
-  $('#chipId').classList.toggle('ok', !!known); Face.recognized(!!known && V.present);
-  $('#chipMood').hidden = !V.present; $('#chipMood').textContent = EMO[V.emotion] || V.emotion;
+  $('#vId').textContent = !V.present ? 'Nobody' : known ? `${id.name} (verified)` : J.S.faces.length ? 'Unknown person' : 'Face detected';
+  $('#vId').classList.toggle('ok', !!known && V.present); Face.recognized(!!known && V.present);
+  $('#vMood').textContent = V.present ? `${EMO[V.emotion] || V.emotion} ${Math.round(V.emotionScore * 100)}%${V.age ? ' · age ~' + V.age : ''}` : '—';
   if (state === 'idle') setState('idle');
 };
 J.onPresence = present => {
@@ -310,24 +312,24 @@ J.learnFace = async name => {
 
 let pinchWas = false, gestureNow = 'None', gestureSince = 0, gestureFired = false;
 const GESTURES = {
-  Open_Palm: ['🖐 mic', () => setMic(!micOn)],
-  Closed_Fist: ['✊ stop', () => J.stopSpeaking()],
-  Thumb_Up: ['👍 yes', () => confirmResolve?.(true)],
-  Thumb_Down: ['👎 no', () => { confirmResolve?.(false); J.stopSpeaking(); }],
-  Victory: ['✌ chat', () => $('#sheet').classList.toggle('open')],
-  ILoveYou: ['🤟', () => { Face.mood('happy'); J.say('Love you too, Sir.'); }],
-  Pointing_Up: ['☝ pointer', null],
+  Open_Palm: ['Open palm: mic', () => setMic(!micOn)],
+  Closed_Fist: ['Fist: stop', () => J.stopSpeaking()],
+  Thumb_Up: ['Thumb up: yes', () => confirmResolve?.(true)],
+  Thumb_Down: ['Thumb down: no', () => { confirmResolve?.(false); J.stopSpeaking(); }],
+  Victory: ['Victory: log', () => $('#sheet').classList.toggle('open')],
+  ILoveYou: ['Love sign', () => { Face.mood('happy'); J.say('Love you too, Sir.'); }],
+  Pointing_Up: ['Pointer', null],
 };
 J.onHand = h => {
   const cur = $('#cursor');
-  if (!h || J.S.settings.hands === false) { cur.hidden = true; $('#chipHand').hidden = true; gestureNow = 'None'; if (J.vision) J.vision.gesture = null; return; }
+  if (!h || J.S.settings.hands === false) { cur.hidden = true; $('#vHand').textContent = J.vision ? 'None' : '—'; gestureNow = 'None'; if (J.vision) J.vision.gesture = null; return; }
   const x = Math.min(1, Math.max(0, (h.x - .15) / .7)) * innerWidth, y = Math.min(1, Math.max(0, (h.y - .15) / .6)) * innerHeight;
   cur.hidden = false; cur.style.left = x + 'px'; cur.style.top = y + 'px'; cur.classList.toggle('pinch', h.pinch);
   if (h.pinch && !pinchWas) { const el = document.elementFromPoint(x, y)?.closest('button,label,a,input,select,.grab,[data-tab]'); el?.click(); el?.focus?.(); }
   pinchWas = h.pinch;
   if (h.gesture !== gestureNow) { gestureNow = h.gesture; gestureSince = performance.now(); gestureFired = false; }
   const G = GESTURES[gestureNow];
-  $('#chipHand').hidden = !G; if (G) $('#chipHand').textContent = G[0];
+  $('#vHand').textContent = G ? G[0] : 'Tracking';
   if (J.vision) J.vision.gesture = gestureNow;
   if (G?.[1] && !gestureFired && performance.now() - gestureSince > 700) { gestureFired = true; G[1](); }
 };
@@ -364,12 +366,12 @@ async function enableHD() {
 
 /* ── Buttons ── */
 $('#btnMic').onclick = async () => { if (!micStream) await initAudio(); J.stopSpeaking(); setMic(!micOn); };
-$('#face').onclick = () => { if (speaking) J.stopSpeaking(); else $('#btnMic').click(); };
+$('#core').onclick = () => { if (speaking) J.stopSpeaking(); else $('#btnMic').click(); };
 $('#btnEye').onclick = () => J.vision ? stopEyes() : startEyes();
 $('#btnHand').onclick = () => { J.S.settings.hands = !J.S.settings.hands; $('#sHands').checked = J.S.settings.hands; J.save(); $('#btnHand').classList.toggle('on', J.S.settings.hands); if (J.S.settings.hands && !J.vision) startEyes(); };
 $('#btnChat').onclick = () => $('#sheet').classList.toggle('open');
 document.querySelector('[data-closesheet]').onclick = () => $('#sheet').classList.remove('open');
-$('#chat').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t || busy) return; $('#msg').value = ''; J.add('u', t); J.stopSpeaking(); ask(t); };
+$('#chat').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t || busy) return; $('#msg').value = ''; J.add('u', t); heard(t); J.stopSpeaking(); ask(t); };
 $('#btnLearnFace').onclick = async () => J.add('t', await J.learnFace('Linko'));
 
 /* ── Reminders ── */
@@ -390,13 +392,13 @@ $('#btnSettings').onclick = () => openDrawer('settings');
 $('#btnBrain').onclick = () => openDrawer('brain');
 
 const binds = { sKey: 'key', sModel: 'model', sModelCustom: 'modelCustom', sVisionModel: 'visionModel', sLang: 'lang', sWake: 'wake', sConfirm: 'confirm', sVoice: 'voice', sRate: 'rate',
-  sHd: 'hd', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
+  sCity: 'city', sHd: 'hd', sHdVoice: 'hdVoice', sBarge: 'barge', sVision: 'vision', sHands: 'hands', sBridge: 'bridge', sToken: 'token' };
 $('#sHdVoice').innerHTML = Object.entries({ bm_george: 'George (British man)', bm_fable: 'Fable (British man)', am_michael: 'Michael (American man)', af_heart: 'Heart (warm woman)', bf_emma: 'Emma (British woman)' }).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 for (const [id, k] of Object.entries(binds)) {
   const el = $('#' + id); if (el.type === 'checkbox') el.checked = !!J.S.settings[k]; else el.value = J.S.settings[k] ?? '';
   el.onchange = () => {
     J.S.settings[k] = el.type === 'checkbox' ? el.checked : el.value.trim(); J.save();
-    if (k === 'key') loadModels(); if (k === 'hd' && el.checked && !hdReady) enableHD();
+    if (k === 'key') loadModels(); if (k === 'city') weather(); if (k === 'model' || k === 'modelCustom' || k === 'bridge') hud(); if (k === 'hd' && el.checked && !hdReady) enableHD();
     if (k === 'hands') $('#btnHand').classList.toggle('on', el.checked);
   };
 }
@@ -414,7 +416,7 @@ function renderFaces() {
   $('#faceList').innerHTML = J.S.faces.map(f => `<div class="item"><button class="del" data-face="${f.name}">✕</button><b>${f.name}</b> face saved</div>`).join('') || '<p class="empty">No face saved yet.</p>';
   $('#faceList').querySelectorAll('[data-face]').forEach(b => b.onclick = () => { J.S.faces = J.S.faces.filter(f => f.name !== b.dataset.face); J.save(); renderFaces(); });
 }
-$('#btnTestBridge').onclick = async () => J.add('t', String(await JT.runTool('pc_command', { action: 'info' }, J)));
+$('#btnTestBridge').onclick = async () => { const r = String(await JT.runTool('pc_command', { action: 'info' }, J)); J.add('t', r); bridgeOk = /^Connected/.test(r); hud(); };
 $('#btnExport').onclick = () => {
   const data = { ...J.S, settings: { ...J.S.settings, key: '', token: '' } };
   Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: `jarvis-brain-${new Date().toISOString().slice(0, 10)}.json` }).click();
@@ -447,7 +449,33 @@ function renderBrain() {
   });
 }
 
+/* ── HUD: clock, weather, tasks, system ── */
+let bridgeOk = false;
+function hud() {
+  const open = J.S.tasks.filter(t => !t.done);
+  $('#hudTasks').innerHTML = open.slice(0, 6).map(t => `<li>${esc(t.text)}</li>`).join('') || '<li class="none">Nothing open</li>';
+  $('#hudModel').textContent = J.S.settings.key ? model().split('/').pop() : 'No key';
+  $('#hudBridge').textContent = bridgeOk ? 'Linked' : 'Not linked'; $('#hudBridge').classList.toggle('ok', bridgeOk);
+  $('#hudMem').textContent = `${J.S.memory.length} facts, ${J.S.skills.length} skills, ${J.S.tools.length} tools`;
+}
+function clock() {
+  const d = new Date();
+  $('#clock').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  $('#date').textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+}
+const WMO = c => c === 0 ? 'Clear' : c < 3 ? 'Partly cloudy' : c === 3 ? 'Cloudy' : c < 50 ? 'Fog' : c < 60 ? 'Drizzle' : c < 70 ? 'Rain' : c < 80 ? 'Snow' : c < 83 ? 'Showers' : 'Thunderstorm';
+async function weather() {
+  try { const w = await JT.BUILTIN.get_weather.run({ location: J.S.settings.city || 'Bangkok' });
+    if (w.current) $('#wx').innerHTML = `<b>${Math.round(w.current.temperature_2m)}°</b>${WMO(w.current.weather_code)}<br>${esc(w.place.split(',')[0])}`; } catch {}
+}
+async function bootSequence() {
+  const lines = [['K.LINKO JARVIS', ''], ['Voice systems', 'ready'], ['Memory', `${J.S.memory.length} facts, ${J.S.skills.length} skills`], ['Tool belt', `${Object.keys(JT.BUILTIN).length + J.S.tools.length} tools`],
+    ['Vision', J.S.settings.vision ? 'standing by' : 'off'], ['Brain', J.S.settings.key ? model().split('/').pop() : 'no key yet'], ['', 'Ready when you are.']];
+  const el = $('#bootLog'); el.textContent = '';
+  for (const [a, b] of lines) { el.innerHTML += (a ? `${esc(a)}${b ? ' ...... ' : ''}` : '') + (b ? `<b>${esc(b)}</b>` : '') + '\n'; await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260); }
+}
+
 /* ── Boot ── */
 J.S.history.slice(-12).forEach(m => J.add(m.role === 'user' ? 'u' : 'a', m.content));
-J.armReminders(); loadModels(); renderFaces();
+J.armReminders(); loadModels(); renderFaces(); hud(); clock(); setInterval(clock, 10000); weather(); setInterval(weather, 30 * 60000); bootSequence(); micBtn();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
