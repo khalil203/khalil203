@@ -195,7 +195,9 @@
     const row = document.createElement('div'); row.className = 'keyrow';
     const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Save' });
     const msg = Object.assign(document.createElement('p'), { className: 'keymsg' });
-    input.after(row); row.append(input, btn); row.after(msg);
+    const paste = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Paste', title: 'Paste from clipboard and save' });
+    paste.onclick = async () => { try { const t = (await navigator.clipboard.readText()).trim(); if (!t) return show('Clipboard is empty. Copy the key first.'); input.value = t; btn.click(); } catch { show('Allow clipboard access, or paste with a long press.', false); } };
+    input.after(row); row.append(input, ...(input.type === 'password' && id !== 'sSyncPass' ? [paste] : []), btn); row.after(msg);
     const show = (t, ok) => { msg.textContent = t; msg.className = 'keymsg ' + (ok ? 'ok' : ok === false ? 'bad' : ''); };
     if (input.value) show('Saved', true);
     btn.onclick = async () => {
