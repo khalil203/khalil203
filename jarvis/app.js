@@ -6,7 +6,10 @@ const GROQ = 'https://api.groq.com/openai/v1';
 const KEY = 'klinko.jarvis.v1';
 const FALLBACKS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
 let available = null;   // model ids from the key, filled by loadModels
-const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.has(x)));
+const today = () => new Date().toDateString();
+const dayOut = () => { try { const d = JSON.parse(localStorage.getItem('jarvis.dayout') || '{}'); return d.day === today() ? d : { day: today(), m: [] }; } catch { return { day: today(), m: [] }; } };
+const markOut = m => { const d = dayOut(); if (!d.m.includes(m)) d.m.push(m); localStorage.setItem('jarvis.dayout', JSON.stringify(d)); };
+const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.has(x)) && !dayOut().m.includes(x));
 
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
@@ -58,7 +61,7 @@ function systemPrompt() {
     S.tasks.some(t => !t.done) ? `\n# Open tasks\n${S.tasks.filter(t => !t.done).slice(0, 20).map(t => `- [${t.id}] ${t.text}${t.due ? ' (due ' + t.due + ')' : ''}`).join('\n')}` : '',
   ].join('\n');
 }
-const model = () => J.S.settings.modelCustom.trim() || J.S.settings.model;
+const model = () => { const m = J.S.settings.modelCustom.trim() || J.S.settings.model; return dayOut().m.includes(m) ? (nextModel(m) || m) : m; };
 const onGroq = () => (J.S.settings.provider || 'groq') === 'groq';
 const brainModel = async () => onGroq() ? model() : (J.S.settings.modelCustom.trim() || await J.pickModel(J.S.settings.provider));
 
@@ -73,7 +76,7 @@ async function groqFetch(body, retry = true) {
   if (retry && E.provider === 'groq' && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   if (r.status === 429 && retry) {
     const t = err.match(/try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/) || [], wait = t[0] ? (+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0) : 5;
-    if (/per day|TPD|RPD/.test(err) && nextModel(body.model)) { J.add('t', `Daily limit reached on ${body.model.split('/').pop()}, switching to ${nextModel(body.model).split('/').pop()}.`); J.S.settings.model = nextModel(body.model); J.save(); return groqFetch({ ...body, model: J.S.settings.model }, retry); }
+    if (/per day|TPD|RPD/.test(err)) { markOut(body.model); const n = nextModel(body.model); if (n) { J.add('t', `Free daily limit used on ${body.model.split('/').pop()}; using ${n.split('/').pop()} until it resets.`); const b = { ...body, model: n }; if (!/gpt-oss/.test(n)) delete b.reasoning_effort; return groqFetch(b, retry); } }
     if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); setState(state); return groqFetch(body, false); }
     if (E.provider === 'groq' && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   }
@@ -114,16 +117,37 @@ function takeSentences(p) {                    // pull finished sentences out of
   return [out.map(s => s.trim()).filter(Boolean), p];
 }
 
+const TOOL_GROUPS = [
+  [/news|ข่าว/i, ['get_news']],
+  [/forget|delete|remove|note|ลบ|โน้ต|จด/i, ['forget', 'note_list', 'note_delete', 'note_save']],
+  [/webhook|make\.com|\bmake\b|automat|post|publish|line|crm|sheet|api|connect|โพสต์|เชื่อม/i, ['webhook_save', 'webhook_call', 'connection_save', 'http_request']],
+  [/build|tool|create|fix|improve|make (me )?a|สร้าง|เครื่องมือ/i, ['create_tool', 'delete_tool', 'show_tool_code']],
+  [/learn|from now on|always|never|whenever|skill|rule|when i say|จำไว้|ทุกครั้ง/i, ['learn_skill', 'forget_skill']],
+  [/face|camera|look|see|wearing|holding|photo|picture|กล้อง|หน้า|ดู|ใส่/i, ['learn_face', 'forget_face', 'look_with_camera']],
+  [/laptop|computer|\bpc\b|\bmac\b|file|folder|document|download|desktop|run |open|app|terminal|clipboard|copy|ไฟล์|โฟลเดอร์|คอม|เปิด/i, ['pc_command', 'folder_list', 'folder_read', 'folder_write', 'folder_search', 'copy_text']],
+  [/github|repo|commit|issue|upgrade|update yourself|your (own )?code|yourself|undo|reload|อัปเกรด/i, ['github', 'self_list_files', 'self_read_file', 'self_patch_file', 'self_write_file', 'self_undo_last_change', 'reload_app']],
+];
+const CORE_TOOLS = ['get_datetime', 'get_weather', 'web_search', 'read_webpage', 'remember', 'recall', 'note_save', 'task_add', 'task_list', 'task_done', 'set_reminder', 'see_user', 'express', 'open_url', 'ask_ai', 'all_tools'];
+JT.BUILTIN.all_tools = { def: { type: 'function', function: { name: 'all_tools', description: 'Unlock your full tool belt (laptop, files, GitHub, self-upgrade, webhooks, tool building, camera vision…) when the tools you see are not enough.', parameters: { type: 'object', properties: {} } } }, run: async () => 'All tools unlocked for this request.' };
+function toolsFor(text, full) {
+  const all = JT.toolDefs(J); if (full) return all.filter(t => t.function.name !== 'all_tools');
+  const ctx = text + ' ' + J.S.history.slice(-3).map(h => h.content).join(' ');
+  const want = new Set(CORE_TOOLS); TOOL_GROUPS.forEach(([re, names]) => re.test(ctx) && names.forEach(n => want.add(n)));
+  J.S.tools.forEach(t => want.add(t.name));                    // your own built tools are always available
+  return all.filter(t => want.has(t.function.name));
+}
+
 let busy = false;
 async function ask(text) {
   if (!J.S.settings.key) { J.add('e', 'Add your free Groq API key in Settings first.'); openDrawer('settings'); return; }
   busy = true; setState('thinking');
   J.S.history.push({ role: 'user', content: text });
-  const msgs = [{ role: 'system', content: systemPrompt() }, ...J.S.history.slice(-24)];
+  const msgs = [{ role: 'system', content: systemPrompt() }, ...J.S.history.slice(-14)];
   try {
+    let full = false;
     for (let step = 0, glitches = 0; step < 8; step++) {
       try {
-      const body = { model: await brainModel(), messages: msgs, tools: JT.toolDefs(J), tool_choice: 'auto', temperature: .5, max_completion_tokens: 2048, stream: true };
+      const body = { model: await brainModel(), messages: msgs, tools: toolsFor(text, full), tool_choice: 'auto', temperature: .5, max_completion_tokens: 2048, stream: true };
       if (/gpt-oss/.test(body.model)) body.reasoning_effort = 'low';
       const resp = await groqFetch(body);
       let content = '', pending = '', calls = [], inCode = false;
@@ -155,6 +179,7 @@ async function ask(text) {
         let args = {}; try { args = JSON.parse(c.function.arguments || '{}'); } catch {}
         J.add('t', `⚙ ${c.function.name}(${JT.clip(JSON.stringify(args), 140)})`);
         setState('thinking', 'Using ' + c.function.name.replace(/_/g, ' '));
+        if (c.function.name === 'all_tools') full = true;
         const out = await JT.runTool(c.function.name, args, J);
         msgs.push({ role: 'tool', tool_call_id: c.id, content: JT.clip(typeof out === 'string' ? out : JSON.stringify(out), 8000) });
       }
