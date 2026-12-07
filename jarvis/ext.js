@@ -137,5 +137,33 @@
     if (!r.ok) throw new Error('Orpheus ' + r.status);
     return ctx.decodeAudioData(await r.arrayBuffer());
   };
+
+  /* ── Save buttons for keys: save + verify ── */
+  const CHECK = {
+    sKey: async v => (await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
+    sOpenai: async v => (await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
+    sGemini: async v => (await fetch('https://generativelanguage.googleapis.com/v1beta/openai/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
+    sAnthropic: async v => (await fetch('https://api.anthropic.com/v1/models', { headers: { ...claudeHeaders(), 'x-api-key': v } })).ok,
+    sGh: async v => (await fetch('https://api.github.com/user', { headers: { Authorization: 'Bearer ' + v } })).ok,
+    sToken: async () => /^Connected/.test(String(await JT.runTool('pc_command', { action: 'info' }, J))),
+  };
+  for (const [id, check] of Object.entries(CHECK)) {
+    const input = document.getElementById(id); if (!input) continue;
+    const row = document.createElement('div'); row.className = 'keyrow';
+    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Save' });
+    const msg = Object.assign(document.createElement('p'), { className: 'keymsg' });
+    input.after(row); row.append(input, btn); row.after(msg);
+    const show = (t, ok) => { msg.textContent = t; msg.className = 'keymsg ' + (ok ? 'ok' : ok === false ? 'bad' : ''); };
+    if (input.value) show('Saved', true);
+    btn.onclick = async () => {
+      input.value = input.value.trim(); input.dispatchEvent(new Event('change'));     // saves through the normal settings binding
+      if (!input.value) return show('Cleared');
+      show('Checking…'); btn.disabled = true;
+      try { const ok = await check(input.value); show(ok ? 'Saved and working' : 'Saved, but this key was rejected. Check it and try again.', ok); }
+      catch { show('Saved, but I could not reach the service to check it.', false); }
+      btn.disabled = false; Object.keys(modelCache).forEach(k => delete modelCache[k]);
+    };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } });
+  }
   try { hud(); } catch {}
 })();
