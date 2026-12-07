@@ -151,18 +151,19 @@ const BUILTIN = {
   create_tool: {
     def: fn('create_tool',
       'Build (or rebuild) a new permanent tool for yourself in JavaScript. Use when the user asks for a new ability or you notice a repeated job. ' +
-      'Code is the BODY of an async function(args, ctx) and must return a string or object. ctx has: fetch, readUrl(url), llm(prompt), callTool(name,args) (use other tools as sub-tools), ' +
+      'Code is the BODY of an async function(args, ctx) (do not wrap it in a function) and must `return` a string or object. Prefer free APIs without keys (e.g. https://open.er-api.com/v6/latest/THB for currency). ctx has: fetch, readUrl(url), llm(prompt), callTool(name,args) (use other tools as sub-tools), ' +
       'webhook(name,data), http(opts), memory (array), notes (array), save(), speak(text), log(text). Use only browser APIs; no imports.',
       { name: S('snake_case name'), description: S('When to use it'), parameters: { type: 'object', description: 'JSON Schema object for args' }, code: S('Function body JS') },
       ['name', 'description', 'code']),
     run: async ({ name, description, parameters, code }, J) => {
       if (!/^[a-z][a-z0-9_]{1,40}$/.test(name) || BUILTIN[name]) return 'Invalid or reserved tool name.';
+      if (/^\s*(async\s+)?function\b|^\s*(async\s*)?(\([^)]*\)|\w+)\s*=>/.test(code)) code = `return await (${code.trim().replace(/;$/, '')})(args, ctx);`;   // model sent a whole function: call it
       try { new J.AsyncFunction('args', 'ctx', code); } catch (e) { return 'Code does not compile: ' + e.message; }
       if (J.S.settings.confirm && !await J.confirm(`Install new tool "${name}"?\n\n${description}\n\n${clip(code, 1200)}`)) return 'User declined the tool.';
       const old = J.S.tools.find(t => t.name === name);
       const t = { name, description, parameters: parameters || { type: 'object', properties: {} }, code, version: (old?.version || 0) + 1, ts: now() };
       J.S.tools = J.S.tools.filter(x => x.name !== name).concat(t); J.save();
-      return `Tool ${name} v${t.version} installed and ready.`;
+      return `Tool ${name} v${t.version} installed. Now call it once to test it, and fix it if the result is wrong or empty.`;
     },
   },
   delete_tool: {
@@ -258,7 +259,8 @@ async function runTool(name, args, J) {
     const t = J.S.tools.find(x => x.name === name);
     if (!t) return `Unknown tool ${name}.`;
     const f = new J.AsyncFunction('args', 'ctx', t.code);
-    return await Promise.race([f(args || {}, toolCtx(J)), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out after 60s')), 60000))]);
+    const out = await Promise.race([f(args || {}, toolCtx(J)), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out after 60s')), 60000))]);
+    return out === undefined || out === null || out === '' ? `Tool ${name} returned nothing: its code does not return a value. Read it with show_tool_code and fix it with create_tool. Do NOT guess the answer.` : out;
   } catch (e) {
     return `Tool ${name} failed: ${e.message}. ${J.S.tools.some(t => t.name === name) ? 'You may fix it with show_tool_code + create_tool.' : ''}`;
   }
