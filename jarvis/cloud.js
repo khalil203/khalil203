@@ -95,6 +95,28 @@
     } catch (e) { m.textContent = e.message; }
   };
   $('#restore').hidden = !!(st().key && st().ghToken);
+
+  /* ── Recovery phrase made for you (no typing, nothing to remember up front) ── */
+  const WORDS = 'tiger mango river cloud rocket silver garden falcon lemon ocean thunder pepper coconut jungle orbit violet anchor bamboo canyon dragon ember forest glacier harbor island jasmine kettle lantern meadow nectar olive panda quartz raven saffron temple urban velvet willow yonder zebra amber basil cobalt delta eagle frost ginger hazel indigo jade karma lotus marble noble opal pearl quest ruby sunset tango ultra vivid wonder xenon yellow zenith'.split(' ');
+  const rnd = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+  const makePhrase = () => [0, 1, 2, 3].map(() => WORDS[rnd(WORDS.length)]).join('-') + '-' + (10 + rnd(90));
+  async function createPhrase() {
+    const phrase = makePhrase();
+    st().syncPass = phrase; const inp = $('#sSyncPass'); if (inp) inp.value = phrase; J.save(); banner();
+    $('#askText').innerHTML = `<b style="font-size:13px;color:var(--soft)">YOUR RECOVERY PHRASE</b><br><span style="font-size:26px;color:var(--white);letter-spacing:.03em;user-select:all">${phrase}</span><br><br>Write it down or take a screenshot now. You need it to open your JARVIS on another device. Your brain is being saved to the cloud with it.`;
+    $('#ask').hidden = false; $('#askYes').textContent = 'I saved it'; $('#askNo').hidden = true;
+    $('#askYes').onclick = () => { $('#ask').hidden = true; $('#askYes').textContent = 'Yes'; $('#askNo').hidden = false; };
+    await push();
+  }
+  const bar = Object.assign(document.createElement('div'), { id: 'syncBanner', className: 'syncbanner', hidden: true });
+  bar.innerHTML = '<span>Your cloud backup needs a recovery phrase.</span> <button type="button">Create my recovery phrase</button>';
+  document.body.appendChild(bar); bar.querySelector('button').onclick = createPhrase;
+  function banner() { bar.hidden = !(st().ghToken && !st().syncPass); }
+  banner(); setInterval(banner, 3000);
+  const passRow = $('#sSyncPass')?.closest('.keyrow') || $('#sSyncPass');
+  const mk = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Make one for me' });
+  mk.onclick = createPhrase; passRow?.after(mk);
+  B.new_recovery_phrase = { def: fn('new_recovery_phrase', 'Create a new cloud-backup recovery phrase for Linko (when he forgot his passphrase) and show it on screen.'), run: async () => { await createPhrase(); return 'New recovery phrase shown on screen and brain saved to the cloud. Remind him to write it down.'; } };
   setTimeout(syncOnStart, 1500);
   B.cloud_sync_now = { def: fn('cloud_sync_now', 'Save your whole brain to the encrypted cloud backup right now.'), run: async () => { await push(); return $('#syncStatus')?.textContent || 'Done.'; } };
 
