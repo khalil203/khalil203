@@ -22,6 +22,11 @@ const J = {
   save() { J.S.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(J.S)); J.onSaved?.(); if ($('#brain').classList.contains('open')) renderBrain(); try { hud(); } catch {} },
 };
 window.J = J;
+// keep every open JARVIS tab in step, so an older tab can never wipe newer settings
+addEventListener('storage', e => {
+  if (e.key !== KEY || !e.newValue) return;
+  try { const n = JSON.parse(e.newValue); J.S = { ...J.S, ...n, settings: { ...J.S.settings, ...n.settings } }; } catch {}
+});
 
 /* ── UI ─────────────────────────────────────── */
 const logEl = $('#log');
