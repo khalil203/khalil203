@@ -72,7 +72,8 @@ async function groqFetch(body, retry = true) {
   if (retry && r.status === 400 && /reasoning_effort/.test(err)) { const { reasoning_effort, ...b } = body; return groqFetch(b, false); }
   if (retry && E.provider === 'groq' && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   if (r.status === 429 && retry) {
-    const wait = +(err.match(/try again in ([\d.]+)s/) || [])[1] || 5;
+    const t = err.match(/try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/) || [], wait = t[0] ? (+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0) : 5;
+    if (/per day|TPD|RPD/.test(err) && nextModel(body.model)) { J.add('t', `Daily limit reached on ${body.model.split('/').pop()}, switching to ${nextModel(body.model).split('/').pop()}.`); J.S.settings.model = nextModel(body.model); J.save(); return groqFetch({ ...body, model: J.S.settings.model }, retry); }
     if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); setState(state); return groqFetch(body, false); }
     if (E.provider === 'groq' && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
   }
