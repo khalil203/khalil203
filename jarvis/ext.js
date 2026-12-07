@@ -34,6 +34,7 @@
     const p = J.S.settings.provider || 'groq', P = PROVIDERS[p];
     return { provider: p, base: P.base, key: J.S.settings[P.key] };
   };
+  J.geminiLadder = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-pro-latest'];
   J.pickModel = pickModel; J.clearModels = () => Object.keys(modelCache).forEach(k => delete modelCache[k]);
 
   B.ask_ai = {
@@ -49,9 +50,16 @@
       }
       const p = /gem/i.test(ai) ? 'gemini' : 'openai', P = PROVIDERS[p];
       if (!s[P.key]) return `${p === 'gemini' ? 'Gemini' : 'ChatGPT'} is not connected. Add the API key in Settings → Connections.`;
-      const r = await fetch(P.base + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + s[P.key], 'Content-Type': 'application/json' }, body: JSON.stringify({ model: await pickModel(p), messages: [{ role: 'user', content: prompt }] }) });
-      const d = await r.json(); if (!r.ok) return `${p} error: ` + (d.error?.message || d[0]?.error?.message || r.status);
-      return d.choices[0].message.content;
+      const models = p === 'gemini' ? [...new Set([await pickModel(p), ...J.geminiLadder])] : [await pickModel(p)];
+      let last = '';
+      for (const model of models) {
+        const r = await fetch(P.base + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(45000), headers: { Authorization: 'Bearer ' + s[P.key], 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) return d.choices[0].message.content;
+        last = `${p} error: ` + (d.error?.message || d[0]?.error?.message || r.status);
+        if (r.status < 500 && r.status !== 429) break;          // only busy/overloaded errors try the next model
+      }
+      return last;
     },
   };
 

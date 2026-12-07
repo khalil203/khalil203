@@ -65,7 +65,7 @@ const brainModel = async () => onGroq() ? model() : (J.S.settings.modelCustom.tr
 async function groqFetch(body, retry = true) {
   const E = J.brainEndpoint();
   if (!E.key) throw new Error(`No API key for ${E.provider}. Add it in Settings.`);
-  const r = await fetch(E.base + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + E.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(E.base + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(60000), headers: { Authorization: 'Bearer ' + E.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (r.ok) return r;
   const err = await r.text();
   if (retry && r.status === 400 && /tool_use_failed|failed_generation/.test(err)) return groqFetch(body, false);
@@ -76,6 +76,10 @@ async function groqFetch(body, retry = true) {
     if (/per day|TPD|RPD/.test(err) && nextModel(body.model)) { J.add('t', `Daily limit reached on ${body.model.split('/').pop()}, switching to ${nextModel(body.model).split('/').pop()}.`); J.S.settings.model = nextModel(body.model); J.save(); return groqFetch({ ...body, model: J.S.settings.model }, retry); }
     if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); setState(state); return groqFetch(body, false); }
     if (E.provider === 'groq' && nextModel(body.model)) return groqFetch({ ...body, model: nextModel(body.model) }, false);
+  }
+  if (E.provider === 'gemini' && (r.status >= 500 || r.status === 429)) {      // Gemini busy: try the next Gemini model first
+    const next = J.geminiLadder.find((m, i) => i > J.geminiLadder.indexOf(body.model) && m !== body.model) || (!J.geminiLadder.includes(body.model) && J.geminiLadder[0]);
+    if (next && !J.S.settings.modelCustom.trim()) return groqFetch({ ...body, model: next }, retry);
   }
   if (E.provider !== 'groq' && retry && r.status === 404) { J.clearModels?.(); const m = await J.pickModel(E.provider).catch(() => null); if (m && m !== body.model && !J.S.settings.modelCustom.trim()) return groqFetch({ ...body, model: m }, false); }
   if (E.provider !== 'groq' && J.S.settings.key && ([401, 402, 403, 404, 429].includes(r.status) || r.status >= 500 || (r.status === 400 && /thought_signature|function|tool/i.test(err)))) {        // other brain out of credits / bad key → free Groq
