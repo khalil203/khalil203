@@ -46,7 +46,7 @@ function systemPrompt() {
     `Act, don't ask: use tools whenever they help, chain them, never invent tool results.`,
     `Self-improvement: when he asks for a new ability or a job repeats, build it with create_tool (it can call other tools as sub-tools via ctx.callTool). If a custom tool fails, read its code and fix it. When he teaches a rule ("from now on", "always", "when I say"), save it with learn_skill. Save durable facts with remember.`,
     `Connect outside services via saved Make.com webhooks (webhook_call), else http_request with a saved connection.`,
-    `Now: ${new Date().toString()}. ${seen}`,
+    `Now: ${new Date().toString()}. ${seen} Laptop bridge: ${bridgeOk ? 'linked' : 'NOT linked — if he asks for laptop actions, call pc_command anyway to check, and never claim access you have not confirmed'}.`,
     S.skills.length ? `\n# Learned skills (follow these)\n${S.skills.map(s => `- ${s.name}: ${s.instruction}`).join('\n')}` : '',
     S.memory.length ? `\n# Memory\n${S.memory.slice(-80).map(m => `- ${m.text}`).join('\n')}` : '',
     Object.keys(S.webhooks).length ? `\n# Webhooks\n${Object.entries(S.webhooks).map(([k, v]) => `- ${k}: ${v.description}`).join('\n')}` : '',
@@ -63,7 +63,11 @@ async function groqFetch(body, retry = true) {
   if (retry && r.status === 400 && /tool_use_failed|failed_generation/.test(err)) return groqFetch(body, false);
   if (retry && r.status === 400 && /reasoning_effort/.test(err)) { const { reasoning_effort, ...b } = body; return groqFetch(b, false); }
   if (retry && (r.status === 404 || /model_not_found|decommissioned|does not exist/.test(err)) && body.model !== FALLBACK_MODEL) return groqFetch({ ...body, model: FALLBACK_MODEL }, false);
-  if (retry && r.status === 429) { await sleep(4000); return groqFetch(body, false); }
+  if (r.status === 429 && retry) {
+    const wait = +(err.match(/try again in ([\d.]+)s/) || [])[1] || 5;
+    if (wait <= 12) { setState(state, 'Catching my breath'); await sleep(wait * 1000 + 300); return groqFetch(body, false); }
+    if (body.model !== FALLBACK_MODEL) return groqFetch({ ...body, model: FALLBACK_MODEL }, false);
+  }
   throw new Error(`Groq ${r.status}: ${err.slice(0, 300)}`);
 }
 J.groqRaw = async body => (await groqFetch(body)).json();
@@ -97,7 +101,8 @@ async function ask(text) {
   J.S.history.push({ role: 'user', content: text });
   const msgs = [{ role: 'system', content: systemPrompt() }, ...J.S.history.slice(-24)];
   try {
-    for (let step = 0; step < 8; step++) {
+    for (let step = 0, glitches = 0; step < 8; step++) {
+      try {
       const body = { model: model(), messages: msgs, tools: JT.toolDefs(J), tool_choice: 'auto', temperature: .5, max_completion_tokens: 2048, stream: true };
       if (/gpt-oss/.test(body.model)) body.reasoning_effort = 'low';
       const resp = await groqFetch(body);
@@ -131,6 +136,10 @@ async function ask(text) {
         setState('thinking', 'Using ' + c.function.name.replace(/_/g, ' '));
         const out = await JT.runTool(c.function.name, args, J);
         msgs.push({ role: 'tool', tool_call_id: c.id, content: JT.clip(typeof out === 'string' ? out : JSON.stringify(out), 8000) });
+      }
+      } catch (e) {
+        if (glitches++ < 2 && /tool call|tool_use_failed|failed_generation|JSON/i.test(e.message)) { step--; continue; }
+        throw e;
       }
     }
     J.say('I hit my step limit on that one, Sir. Tell me how to continue.');
@@ -234,13 +243,17 @@ async function listenOnce(maxWaitMs = 15000) {
   setState('thinking', 'Hearing you');
   const fd = new FormData();
   fd.append('file', new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), (rec.mimeType || '').includes('mp4') ? 'a.mp4' : 'a.webm');
-  fd.append('model', 'whisper-large-v3-turbo'); fd.append('response_format', 'json');
+  fd.append('model', 'whisper-large-v3-turbo'); fd.append('response_format', 'verbose_json');
   if (J.S.settings.lang) fd.append('language', J.S.settings.lang);
   const r = await fetch(GROQ + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + J.S.settings.key }, body: fd });
   if (!r.ok) throw new Error('Whisper ' + r.status + ': ' + (await r.text()).slice(0, 200));
-  return ((await r.json()).text || '').trim();
+  const w = await r.json();
+  const segs = (w.segments || []).filter(g => g.no_speech_prob < .5 && g.avg_logprob > -.9);   // drop noise / hallucinated segments
+  if (w.segments && !segs.length) return '';
+  if (!J.S.settings.lang && w.language && !/^(en|english|th|thai)$/i.test(w.language)) return '';   // only Thai or English
+  return (w.segments ? segs.map(g => g.text).join(' ') : w.text || '').trim();
 }
-const junk = t => !t || /^(thank you\.?|thanks for watching!?|you|\.|\[.*\])$/i.test(t.trim());
+const junk = t => !t || t.trim().length < 2 || /^(thank you\.?|thanks for watching!?|you|\.|\[.*\]|.*(next video|subscribe|like and subscribe).*)$/i.test(t.trim());
 
 async function conversation() {
   while (micOn) {
@@ -342,6 +355,7 @@ async function wake() {
   try { await initAudio(); } catch (e) { J.add('e', 'Microphone: ' + e.message); }
   Face.mood('surprised'); setTimeout(() => Face.mood('neutral'), 600);
   if (J.S.settings.hd) enableHD();
+  JT.runTool('pc_command', { action: 'info' }, J).then(r => { bridgeOk = /^Connected/.test(String(r)); hud(); });
   if (J.S.settings.vision) await startEyes();
   const h = new Date().getHours(), part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   if (!J.S.settings.key) { J.say(`${part}. I'm JARVIS. Add your Groq key in Settings and I'll be fully online.`); greeted = true; return; }
