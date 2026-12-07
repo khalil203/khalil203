@@ -47,3 +47,10 @@ Only runs on 127.0.0.1, needs the token, and JARVIS asks before running commands
 ## Files
 `index.html` UI · `core.js` holographic core · `app.js` brain, real-time voice loop · `vision.js` face and hands · `voice-hd.js` neural voice · `tools.js` tools · `bridge/jarvis_bridge.py` laptop bridge.
 Brain data stays in your browser — use ⚙ Export brain to back it up or move it to another device.
+
+## Install on every device
+- **Phone / tablet / laptop browser**: Menu → Install app (iPhone: Share → Add to Home Screen; Mac Safari: File → Add to Dock).
+- **Desktop app (Mac, Windows, Linux)** with full computer access built in, no Python needed:
+  [download here](https://github.com/khalil203/khalil203/releases/tag/jarvis-desktop).
+  Mac first launch: right-click JARVIS → Open (it is not signed by Apple). Runs in the menu bar; Cmd+Shift+J shows it.
+- **Folders in the browser** (Chrome/Edge on Mac/Windows): Menu → Connect a folder. JARVIS can then list, read, write and search files there.

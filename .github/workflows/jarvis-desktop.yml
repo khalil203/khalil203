@@ -1,0 +1,65 @@
+name: Build JARVIS desktop app
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/jarvis-desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-${{ matrix.os }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.exe
+            desktop/dist/*.AppImage
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Rename for stable download links
+        run: |
+          cd out
+          mv *.dmg JARVIS-mac.dmg
+          mv *.exe JARVIS-windows.exe
+          mv *.AppImage JARVIS-linux.AppImage
+          ls -la
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jarvis-desktop
+          name: JARVIS desktop app
+          body: |
+            Download for your computer:
+            - Mac (Apple Silicon and Intel): JARVIS-mac.dmg — first open: right-click the app → Open.
+            - Windows: JARVIS-windows.exe
+            - Linux: JARVIS-linux.AppImage
+          files: out/*
+          make_latest: true

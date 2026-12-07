@@ -1,10 +1,18 @@
 {
+  "id": "/khalil203/jarvis/",
   "name": "K.LINKO JARVIS",
   "short_name": "JARVIS",
+  "description": "Personal voice AI assistant",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#02060c",
-  "theme_color": "#02060c",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#020812",
+  "theme_color": "#020812",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }

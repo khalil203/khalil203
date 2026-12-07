@@ -1,0 +1,62 @@
+{
+  "name": "klinko-jarvis",
+  "productName": "JARVIS",
+  "version": "1.0.0",
+  "description": "K.LINKO JARVIS desktop app with full computer access",
+  "author": "K.LINKO",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.klinko.jarvis",
+    "productName": "JARVIS",
+    "files": [
+      "main.js",
+      "bridge.js",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "hardenedRuntime": false,
+      "icon": "build/icon.png",
+      "extendInfo": {
+        "NSCameraUsageDescription": "JARVIS uses the camera to recognize you, read your mood and follow hand gestures.",
+        "NSMicrophoneUsageDescription": "JARVIS listens so you can talk to it.",
+        "NSAppleEventsUsageDescription": "JARVIS can control apps when you ask it to."
+      }
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility",
+      "icon": "build/icon.png"
+    },
+    "publish": null
+  },
+  "repository": "https://github.com/khalil203/khalil203"
+}
