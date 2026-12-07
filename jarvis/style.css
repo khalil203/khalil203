@@ -12,6 +12,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
 .mark{font-size:clamp(44px,12vw,72px);font-weight:300;letter-spacing:.42em;margin-right:-.42em;color:var(--white);text-shadow:0 0 28px #7fe9ff66}
 .sub{color:var(--soft);font-size:15px;letter-spacing:.12em;margin-top:-10px}
 #keyForm{display:flex;flex-direction:column;gap:8px;width:min(340px,100%)}
+[hidden]{display:none!important}
 #keyForm label{color:var(--white);font-size:16px}
 #keyForm input{background:transparent;border:1px solid var(--line);color:var(--white);padding:11px;font:inherit;text-align:center}
 #keyForm a{color:var(--ice);font-size:15px}
