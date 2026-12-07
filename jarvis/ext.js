@@ -183,6 +183,7 @@
     sAnthropic: async v => (await fetch('https://api.anthropic.com/v1/models', { headers: { ...claudeHeaders(), 'x-api-key': v } })).ok,
     sCerebras: async v => (await fetch('https://api.cerebras.ai/v1/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
     sMistral: async v => (await fetch('https://api.mistral.ai/v1/models', { headers: { Authorization: 'Bearer ' + v } })).ok,
+    sSyncPass: async v => { if (v.length < 8) return false; if (!J.S.settings.ghToken) return true; const r = String(await JT.runTool('cloud_sync_now', {}, J)); return /Synced|Loaded/.test(r); },
     sHf: async v => (await fetch('https://huggingface.co/api/whoami-v2', { headers: { Authorization: 'Bearer ' + v } })).ok,
     sOpenrouter: async v => (await fetch('https://openrouter.ai/api/v1/key', { headers: { Authorization: 'Bearer ' + v } })).ok,
     sLocalUrl: async () => !!(await pickModel('local').catch(() => null)),
