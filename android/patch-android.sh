@@ -17,6 +17,7 @@ rm -rf android/app/src/main/res/mipmap-anydpi-v26
 cat > android/app/src/main/java/com/klinko/jarvis/MainActivity.java <<'JAVA'
 package com.klinko.jarvis;
 
+import android.media.AudioManager;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 
@@ -25,6 +26,7 @@ public class MainActivity extends BridgeActivity {
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+    setVolumeControlStream(AudioManager.STREAM_MUSIC);   // volume buttons control JARVIS's voice
   }
 }
 JAVA

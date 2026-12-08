@@ -34,10 +34,10 @@ const DIR = /\[[a-z][a-z ]{1,22}\]\s*/gi;   // voice directions like [warm] are 
 J.add = (who, text) => { logEl.querySelector('.empty')?.remove(); const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = who === 'a' ? String(text).replace(DIR, '') : text; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; return d; };
 const caption = t => { t = String(t).replace(DIR, ''); $('#caption').textContent = t.length > 240 ? '…' + t.slice(-240) : t; };
 const heard = t => { $('#heard').textContent = t; };
-const micBtn = () => { const b = $('#btnMic'); b.classList.toggle('on', micOn); b.textContent = micOn ? 'Mic on' : 'Mic off'; b.setAttribute('aria-pressed', micOn); };
+const micBtn = () => $('#btnMic').classList.toggle('on', micOn);
 let state = 'sleeping';
 function setState(s, text) {
-  state = s; $('#status').textContent = text || { idle: micOn ? 'Ready' : 'Tap the core to talk', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Offline' }[s] || s;
+  state = s; $('#status').textContent = text || { idle: micOn ? 'Ready' : 'Mic off · tap the core to talk', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Offline' }[s] || s;
   const em = J.vision?.present ? J.vision.emotion : 'neutral';
   const mirror = { happy: 'happy', sad: 'sad', surprise: 'surprised' }[em] || 'neutral';
   Face.mood(s === 'idle' ? (mirror === 'neutral' ? 'idle' : mirror) : s);
@@ -293,6 +293,7 @@ const cleanForSpeech = t => String(t).replace(/```[\s\S]*?```/g, ' ').replace(/h
 // Orpheus takes at most 200 characters per call: split long lines at natural pauses so it never fails into the robot voice
 const chunks = (t, max) => { const out = []; while (t.length > max) { let i = Math.max(t.lastIndexOf(', ', max), t.lastIndexOf('; ', max), t.lastIndexOf(' — ', max)); if (i < max * .4) i = t.lastIndexOf(' ', max); if (i < 1) i = max; out.push(t.slice(0, i + 1).trim()); t = t.slice(i + 1).trim(); } if (t) out.push(t); return out; };
 let tone = '', toneAt = 0, orpheusOff = 0;
+const nativeTTS = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.TextToSpeech;   // the phone's own voice (Android app)
 J.say = text => {
   let raw = String(text); const m = raw.match(/^\s*\[([a-z][a-z ]{1,22})\]/i);
   if (m) { tone = m[1]; toneAt = Date.now(); } else if (Date.now() - toneAt > 20000) tone = '';   // keep the reply's mood for its next lines
@@ -311,7 +312,7 @@ J.say = text => {
 };
 J.speak = text => { J.say(text); return new Promise(r => speaking ? drainWaiters.push(r) : r()); };
 J.stopSpeaking = () => {
-  queue = []; speechSynthesis.cancel();
+  queue = []; try { speechSynthesis.cancel(); } catch {} nativeTTS()?.stop().catch(() => {});
   if (current?.stop) try { current.stop(); } catch {}
 };
 async function pump() {
@@ -319,10 +320,14 @@ async function pump() {
   while (queue.length) {
     const it = queue.shift(); caption(it.text);
     const buf = it.audio && await it.audio;
+    if (actx && actx.state !== 'running') await Promise.race([actx.resume(), sleep(300)]);
     if (buf) await new Promise(res => {
       const src = actx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 1;   // natural voices sound wrong when sped up
       src.connect(outAnalyser); current = src; hdPlaying = true; src.onended = () => { hdPlaying = false; Face.talk(0); res(); }; src.start();
     });
+    else if (nativeTTS()) { current = { stop: () => nativeTTS().stop().catch(() => {}) }; const pulse = setInterval(() => Face.talk(.35 + Math.random() * .6), 90);
+      await nativeTTS().speak({ text: it.text, lang: it.thai ? 'th-TH' : 'en-GB', rate: 1, volume: 1 }).catch(() => {}); clearInterval(pulse); Face.talk(0); }
+    else if (!('speechSynthesis' in window)) { await sleep(Math.min(6000, it.text.length * 60)); }   // no voice on this device: caption only
     else await new Promise(res => {
       const u = new SpeechSynthesisUtterance(it.text), v = bestVoice(it.thai);
       if (v) { u.voice = v; u.lang = v.lang; } else if (it.thai) u.lang = 'th-TH';
