@@ -17,7 +17,7 @@
   // Device that already knows JARVIS but has no face saved yet: let it start, Face ID can be added later
   if (hasBrain() && !hasFace()) { say('Tap to start'); }
   // once a face is enrolled, the only ways in are your face or the full cloud restore (GitHub token + phrase)
-  if (hasFace()) { document.querySelector('#btnWake')?.remove(); document.querySelector('#keyForm')?.remove(); }
+  if (hasFace()) { document.querySelector('#gateMore')?.remove(); }        // this device is already yours: no other way in here
   if (sessionStorage.getItem('jarvis.justUnlocked')) { sessionStorage.removeItem('jarvis.justUnlocked'); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}. Tap to enter`); }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -74,7 +74,7 @@
       const V = await camera();
       const r = hasFace() ? await scanLocal(V) : await scanRemote(V);
       if (r === 'reload') { sessionStorage.setItem('jarvis.justUnlocked', '1'); return location.reload(); }
-      if (r) { learn(V); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(900); return enter(); }
+      if (r) { learn(V); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(600); return enterWhenTapped(); }
       ring.classList.add('bad'); step('face', ['cam']); if (!/not|light|cloud/i.test(msg.textContent)) say('No match. Tap to try again');
     } catch (e) { ring.classList.add('bad'); say(e.message); }
     finally { busy = false; J.scanning = false; }
@@ -85,6 +85,12 @@
       const me = J.S.faces.find(f => f.name === owner()); if (!me || !V.embedding) return;
       me.embs = [...me.embs, V.embedding].slice(-24); J.markVaultDirty?.(); J.save();
     } catch {}
+  }
+  // browsers only allow sound after a tap: if none happened yet, wait for one tap anywhere
+  function enterWhenTapped() {
+    if (navigator.userActivation?.hasBeenActive) return enter();
+    say(`Welcome back${owner() ? ', ' + owner() : ''}. Tap anywhere`);
+    gate.addEventListener('pointerdown', () => enter(), { once: true });
   }
   function enter() { unlocked = true; lockedAt = 0; ring.classList.remove('cam'); if (!gate.dataset.woke) { gate.dataset.woke = '1'; wake(); } else gate.classList.add('gone'); }
   ring.onclick = scan;
@@ -99,4 +105,6 @@
     }
   });
   step('');
+  // Face ID style: start scanning as soon as JARVIS opens
+  if (hasFace() && !sessionStorage.getItem('jarvis.justUnlocked')) setTimeout(() => { if (!busy && !unlocked) scan(); }, 300);
 })();
