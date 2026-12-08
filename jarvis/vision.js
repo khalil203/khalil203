@@ -23,7 +23,7 @@ export async function startVision(J, { hands = true } = {}) {
             description: { enabled: true }, emotion: { enabled: true }, antispoof: { enabled: true }, liveness: { enabled: true } },
     body: { enabled: false }, hand: { enabled: false }, object: { enabled: false }, gesture: { enabled: false }, segmentation: { enabled: false },
   });
-  await human.load(); await human.warmup();
+  await human.load();                         // no separate warm-up: the first real scan warms it up
   V.human = human;
 
   // ── face loop ~6 fps
