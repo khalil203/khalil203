@@ -14,7 +14,7 @@ const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.h
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
               city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', mistralKey: '', builtinModel: 'off', syncPass: '', hfToken: '', cloudUrl: '', cloudToken: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
-  memory: [], notes: [], tasks: [], reminders: [], skills: [], tools: [], faces: [], webhooks: {}, connections: {}, history: [],
+  memory: [], notes: [], tasks: [], reminders: [], skills: [], skillLib: [], tools: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
 const J = {
   S: (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s ? { ...structuredClone(DEFAULT), ...s, settings: { ...DEFAULT.settings, ...s.settings } } : structuredClone(DEFAULT); } catch { return structuredClone(DEFAULT); } })(),
@@ -75,6 +75,8 @@ Voice acting: start every English spoken reply with ONE voice direction in squar
     S.settings.ghToken ? `Self-upgrade: you can improve your own app. Workflow: self_read_file with find= to locate code → self_patch_file with a small exact edit → say it will be live in about a minute → reload_app when he agrees. Never rewrite whole files. If something breaks, self_undo_last_change.` : '',
     S.lastBriefing ? `Latest thing you learned (${S.lastLearned}): ${S.lastBriefing}` : '',
     `Now: ${new Date().toString()}. ${seen} Laptop bridge: ${bridgeOk ? 'linked' : 'NOT CONNECTED. You have NO laptop access right now. If asked, say it is not connected and that he must run jarvis_bridge.py on the laptop'}.`,
+    `TEAM & SKILLS: for big jobs (campaigns, business plans, competitor research, launches, multi-part content) use team_run: a Commander with specialist agents. Your skill library holds ${(S.skillLib || []).length + 150}+ free playbooks (Hermes Agent, OpenClaw-style, Anthropic); load one with use_skill when it fits the job, find more with skill_search, add new ones from a link with skill_install.`,
+    J.skillHints?.(query) ? `\n# Skill library (load with use_skill if useful)\n${J.skillHints(query)}` : '',
     skills.length ? `\n# Learned skills (follow these)\n${skills.map(s => `- ${s.name}: ${s.instruction}`).join('\n')}` : '',
     mem.length ? `\n# Memory (most relevant; use recall for more)\n${mem.map(m => `- ${m.text}`).join('\n')}` : '',
     Object.keys(S.webhooks).length ? `\n# Webhooks\n${Object.entries(S.webhooks).map(([k, v]) => `- ${k}: ${v.description}`).join('\n')}` : '',
@@ -162,6 +164,8 @@ function takeSentences(p) {                    // pull finished sentences out of
 }
 
 const TOOL_GROUPS = [
+  [/team|agents|campaign|strategy|business plan|launch|competitor|research|deep dive|full plan|ทีม|แผน|กลยุทธ์|แคมเปญ/i, ['team_run']],
+  [/skill|playbook|install|hermes|openclaw|clawhub|agentskills|ทักษะ|สกิล/i, ['skill_search', 'skill_install', 'skill_list']],
   [/learn|research|study|briefing|topic|improve yourself|get smarter|what('s| is) new|news today|เรียนรู้|ค้นคว้า/i, ['learn_now', 'learn_topics', 'todays_briefing']],
   [/cloud|server|install|schedul|every (day|hour|morning|week)|daily|hourly|backup|sync|ffmpeg|script|python|run |job|while i.?m away|ติดตั้ง|ทุกวัน/i, ['cloud_run', 'cloud_result', 'cloud_schedule', 'cloud_status', 'cloud_setup', 'cloud_sync_now']],
   [/news|ข่าว/i, ['get_news']],
@@ -173,7 +177,7 @@ const TOOL_GROUPS = [
   [/laptop|computer|\bpc\b|\bmac\b|file|folder|document|download|desktop|run |open|app|terminal|clipboard|copy|ไฟล์|โฟลเดอร์|คอม|เปิด/i, ['pc_command', 'folder_list', 'folder_read', 'folder_write', 'folder_search', 'copy_text']],
   [/github|repo|commit|issue|upgrade|update yourself|your (own )?code|yourself|undo|reload|อัปเกรด/i, ['github', 'self_list_files', 'self_read_file', 'self_patch_file', 'self_write_file', 'self_undo_last_change', 'reload_app']],
 ];
-const CORE_TOOLS = ['get_datetime', 'get_weather', 'web_search', 'read_webpage', 'remember', 'recall', 'note_save', 'task_add', 'task_list', 'task_done', 'set_reminder', 'see_user', 'express', 'open_url', 'ask_ai', 'all_tools'];
+const CORE_TOOLS = ['get_datetime', 'get_weather', 'web_search', 'read_webpage', 'remember', 'recall', 'note_save', 'task_add', 'task_list', 'task_done', 'set_reminder', 'see_user', 'express', 'open_url', 'ask_ai', 'use_skill', 'all_tools'];
 JT.BUILTIN.all_tools = { def: { type: 'function', function: { name: 'all_tools', description: 'Unlock your full tool belt (laptop, files, GitHub, self-upgrade, webhooks, tool building, camera vision…) when the tools you see are not enough.', parameters: { type: 'object', properties: {} } } }, run: async () => 'All tools unlocked for this request.' };
 function toolsFor(text, full) {
   const all = JT.toolDefs(J); if (full) return all.filter(t => t.function.name !== 'all_tools');
