@@ -15,7 +15,7 @@ function create() {
     width: 1280, height: 820, minWidth: 380, minHeight: 600, backgroundColor: '#020812', title: 'JARVIS',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default', autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.loadURL(URL);
   // Link the page to the built-in bridge automatically (no token copying)
@@ -37,6 +37,10 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((wc, perm) => ok.has(perm));
   if (process.platform === 'darwin') { await systemPreferences.askForMediaAccess('microphone').catch(() => {}); await systemPreferences.askForMediaAccess('camera').catch(() => {}); }
 
+  if (!require('fs').existsSync(path.join(app.getPath('userData'), 'first-run-done'))) {          // first launch: start with the computer, hidden in the menu bar
+    app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true });
+    require('fs').writeFileSync(path.join(app.getPath('userData'), 'first-run-done'), '1');
+  }
   create();
   const icon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 18, height: 18 });
   tray = new Tray(icon); tray.setToolTip('JARVIS');

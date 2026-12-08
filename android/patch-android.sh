@@ -13,4 +13,19 @@ for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
   for n in ic_launcher ic_launcher_round ic_launcher_foreground; do convert ../desktop/build/icon.png -resize "${size}x${size}" "$dir/$n.png"; done
 done
 rm -rf android/app/src/main/res/mipmap-anydpi-v26
+# let JARVIS speak and listen without a first tap
+cat > android/app/src/main/java/com/klinko/jarvis/MainActivity.java <<'JAVA'
+package com.klinko.jarvis;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+  @Override
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+  }
+}
+JAVA
 cat "$M" | grep -c uses-permission

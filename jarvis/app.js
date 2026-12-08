@@ -241,7 +241,8 @@ async function ask(text) {
 /* ── Audio: one context, mic level, speech queue ── */
 let actx, micStream, micAnalyser, micLevel = 0, noise = .01, outAnalyser;
 async function initAudio() {
-  actx ||= new AudioContext(); if (actx.state === 'suspended') await actx.resume();
+  actx ||= new AudioContext();
+  if (actx.state === 'suspended') { await Promise.race([actx.resume(), sleep(400)]); if (actx.state === 'suspended') ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => actx.resume(), { once: true })); }
   if (!micStream) {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     micAnalyser = actx.createAnalyser(); micAnalyser.fftSize = 1024; actx.createMediaStreamSource(micStream).connect(micAnalyser);
@@ -441,8 +442,10 @@ J.onHand = h => {
 };
 
 /* ── Wake & greeting ── */
+J.wakeHooks = [];
 async function wake() {
-  const k = $('#bootKey').value.trim();
+  setTimeout(() => J.wakeHooks.forEach(f => { try { f(); } catch {} }), 0);
+  const k = $('#bootKey')?.value.trim();
   if (k) { J.S.settings.key = k; $('#sKey').value = k; J.save(); loadModels(); }
   $('#boot').classList.add('gone');
   try { await initAudio(); } catch (e) { J.add('e', 'Microphone: ' + e.message); }
@@ -591,7 +594,7 @@ async function weather() {
 async function bootSequence() {
   const lines = [['Voice systems', 'ready'], ['Memory', `${J.S.memory.length} facts, ${J.S.skills.length} skills`], ['Tool belt', `${Object.keys(JT.BUILTIN).length + J.S.tools.length} tools`],
     ['Vision', J.S.settings.vision ? 'standing by' : 'off'], ['Brain', J.S.settings.key ? model().split('/').pop() : 'no key yet'], ['', 'Ready when you are.']];
-  const el = $('#bootLog'); el.textContent = '';
+  const el = $('#bootLog'); if (!el) return; el.textContent = '';
   for (const [a, b] of lines) { el.innerHTML += (a ? `${esc(a)}${b ? ' ...... ' : ''}` : '') + (b ? `<b>${esc(b)}</b>` : '') + '\n'; await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260); }
 }
 

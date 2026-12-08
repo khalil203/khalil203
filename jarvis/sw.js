@@ -1,6 +1,6 @@
 // App shell: network-first (always fresh from GitHub), cached copy only when offline.
 // Big libraries and AI models (face, hands, fonts): cache-first, so JARVIS opens fast after the first visit.
-const C = 'jarvis-v42', CDN = 'jarvis-cdn-v1';
+const C = 'jarvis-v43', CDN = 'jarvis-cdn-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'tools.js', 'core.js', 'ext.js', 'files.js', 'cloud.js', 'builtin.js', 'builtin-worker.js', 'learn.js', 'lock.js', 'vision.js', 'voice-hd.js', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'version.json'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'storage.googleapis.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).catch(() => {})); self.skipWaiting(); });

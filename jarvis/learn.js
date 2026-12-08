@@ -53,7 +53,7 @@
     try { await ingest(false); } catch {}
   }
   setTimeout(start, 6000);
-  document.querySelector('#btnWake')?.addEventListener('click', () => setTimeout(() => ingest(true).catch(() => {}), 15000));
+  J.wakeHooks.push(() => setTimeout(() => ingest(true).catch(() => {}), 15000));
 
   B.learn_now = {
     def: fn('learn_now', 'Research a topic on the web right now in the cloud and learn from it (new skills, insights, money ideas). Takes about 2 minutes; results arrive automatically.', { topic: S_('What to learn about') }, ['topic']),

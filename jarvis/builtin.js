@@ -86,7 +86,7 @@
   };
 
   // start loading in the background once JARVIS wakes, if this device has it switched on
-  document.querySelector('#btnWake')?.addEventListener('click', () => { if (J.builtinReady()) setTimeout(() => load().catch(() => {}), 4000); });
+  J.wakeHooks.push(() => { if (J.builtinReady()) setTimeout(() => load().catch(() => {}), 4000); });
   const sel = document.querySelector('#sBuiltin');
   if (sel) { sel.disabled = !('gpu' in navigator); sel.addEventListener('change', () => { if (J.builtinReady()) load().catch(() => {}); else say('Off'); }); }
   if (!('gpu' in navigator)) say('Not available in this browser (needs WebGPU: Chrome or Edge on a computer).');
