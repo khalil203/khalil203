@@ -25,3 +25,8 @@ Tunisian living in Thailand 🇹🇳🇹🇭. I build free tools for my own busi
 ## 🛠️ Built with
 
 HTML · JavaScript · TypeScript · React · Python · Supabase · Cloudflare Workers · GitHub Pages · Make.com
+
+## JARVIS apps
+Download for every device: https://github.com/khalil203/khalil203/releases/tag/jarvis-desktop
+- Android: `JARVIS-android.apk` · Mac: `JARVIS-mac.dmg` · Windows: `JARVIS-windows.exe` · Linux: `JARVIS-linux.AppImage`
+- iPhone/iPad: open the web app in Safari → Share → Add to Home Screen.

@@ -8,7 +8,7 @@ read/write files, clipboard. Python 3.8+ standard library only. No install neede
 Security: listens on 127.0.0.1 only, requires the secret token on every call,
 and only answers pages from ALLOWED_ORIGINS.
 """
-import json, os, platform, secrets, shutil, subprocess, sys, webbrowser
+import json, os, platform, secrets, shutil, subprocess, sys, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -70,6 +70,27 @@ def handle(action, arg, content):
     if action == "list_dir":
         d = Path(arg or "~").expanduser()
         return _clip("\n".join(("[dir] " if x.is_dir() else "") + x.name for x in sorted(d.iterdir())))
+    if action == "delete":   # moved to ~/JARVIS-Trash, so it can be recovered
+        src = Path(arg).expanduser().resolve()
+        if src in (Path.home().resolve(), Path("/")) or not src.exists(): return f"Not deleted: {src} does not exist or is protected."
+        trash = Path.home() / "JARVIS-Trash"; trash.mkdir(exist_ok=True)
+        dest = trash / f"{int(time.time())}-{src.name}"; shutil.move(str(src), dest)
+        return f"Moved {src} to {dest} (recoverable)."
+    if action == "move":
+        dst = Path(content).expanduser(); dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(Path(arg).expanduser()), dst); return f"Moved to {dst}"
+    if action == "copy":
+        src, dst = Path(arg).expanduser(), Path(content).expanduser(); dst.parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree if src.is_dir() else shutil.copy2)(src, dst); return f"Copied to {dst}"
+    if action == "mkdir":
+        Path(arg).expanduser().mkdir(parents=True, exist_ok=True); return f"Folder ready: {arg}"
+    if action == "search":   # arg = folder, content = part of the name
+        root, q, out = Path(arg or "~").expanduser(), (content or "").lower(), []
+        for dp, dns, fns in os.walk(root):
+            dns[:] = [d for d in dns if not d.startswith(".") and d not in ("node_modules", "Library")]
+            out += [os.path.join(dp, n) for n in dns + fns if q in n.lower()]
+            if len(out) >= 100: break
+        return _clip("\n".join(out[:100]) or "No matches.")
     if action == "clipboard_get":
         return _clip(_clipboard())
     if action == "clipboard_set":

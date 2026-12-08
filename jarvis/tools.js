@@ -225,11 +225,15 @@ const BUILTIN = {
   /* ── Laptop control (needs bridge/jarvis_bridge.py running) ── */
   pc_command: {
     def: fn('pc_command',
-      'Control Linko\'s laptop through the local bridge. actions: run (shell command), open (app, file or URL on the PC), read_file, write_file (arg=path, content=text), list_dir, info, clipboard_get, clipboard_set (content).',
-      { action: S('run|open|read_file|write_file|list_dir|info|clipboard_get|clipboard_set'), arg: S('Command, path or URL'), content: S('Text for write_file/clipboard_set') }, ['action']),
+      'Control the computer or phone JARVIS runs on (desktop app, Android app or bridge). actions: run (shell command, computers only), open (app, file or URL), read_file, write_file (arg=path, content=full new text: use it to edit files), delete (moves to JARVIS-Trash, recoverable), move / copy (arg=from, content=to), mkdir, search (arg=folder, content=part of name), list_dir, info, clipboard_get, clipboard_set.',
+      { action: S('run|open|read_file|write_file|delete|move|copy|mkdir|search|list_dir|info|clipboard_get|clipboard_set'), arg: S('Command, path or URL'), content: S('Text for write_file/clipboard_set') }, ['action']),
     run: async ({ action, arg = '', content = '' }, J) => {
+      if (window.Capacitor?.isNativePlatform?.()) {          // JARVIS Android app: phone storage
+        if (J.S.settings.confirm && ['write_file', 'delete', 'move'].includes(action) && !await J.confirm(`On this phone: ${action} ${arg}${content && action !== 'write_file' ? ' → ' + content : ''}?`)) return 'User declined.';
+        return androidFs(action, arg, content);
+      }
       const { bridge, token } = J.S.settings; if (!bridge) return 'Laptop bridge not set. Start jarvis_bridge.py on the laptop and paste its URL + token in Settings.';
-      if (J.S.settings.confirm && ['run', 'write_file'].includes(action) && !await J.confirm(`Run on laptop?\n\n${action}: ${arg}`)) return 'User declined.';
+      if (J.S.settings.confirm && ['run', 'write_file', 'delete', 'move'].includes(action) && !await J.confirm(`Run on laptop?\n\n${action}: ${arg}`)) return 'User declined.';
       let r; try { r = await fetch(bridge.replace(/\/$/, '') + '/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': token }, body: JSON.stringify({ action, arg, content }) }); }
       catch { return 'This computer is not linked to JARVIS yet. To control it, open the JARVIS desktop app on it (Menu → Get the desktop app; on a Mac first open: right-click → Open). For jobs that do not need this computer, use cloud_run instead.'; }
       if (r.status === 401) return 'The link to this computer has the wrong token. Close and reopen the JARVIS desktop app to relink.';
@@ -237,6 +241,35 @@ const BUILTIN = {
     },
   },
 };
+
+/* Android app: files in phone storage (needs "All files access" for JARVIS in Android settings) */
+async function androidFs(action, arg, content) {
+  const F = window.Capacitor.Plugins.Filesystem, D = 'EXTERNAL_STORAGE', p = x => String(x || '').replace(/^\/?(storage\/emulated\/0\/|sdcard\/)?/, '').replace(/^~\/?/, '');
+  try {
+    switch (action) {
+      case 'info': return `Connected to this Android phone (${navigator.userAgent.match(/Android [\d.]+/)?.[0] || 'Android'}). Storage root is the phone's internal storage.`;
+      case 'list_dir': return (await F.readdir({ path: p(arg), directory: D })).files.map(f => (f.type === 'directory' ? '[dir] ' : '') + f.name).sort().join('\n') || 'Empty folder.';
+      case 'read_file': return clip((await F.readFile({ path: p(arg), directory: D, encoding: 'utf8' })).data, 8000);
+      case 'write_file': await F.writeFile({ path: p(arg), data: content, directory: D, encoding: 'utf8', recursive: true }); return `Saved ${arg}`;
+      case 'mkdir': await F.mkdir({ path: p(arg), directory: D, recursive: true }); return 'Folder ready: ' + arg;
+      case 'delete': { await F.mkdir({ path: 'JARVIS-Trash', directory: D, recursive: true }).catch(() => {}); const to = `JARVIS-Trash/${Date.now()}-${p(arg).split('/').pop()}`; await F.rename({ from: p(arg), to, directory: D, toDirectory: D }); return `Moved ${arg} to ${to} (recoverable).`; }
+      case 'move': await F.rename({ from: p(arg), to: p(content), directory: D, toDirectory: D }); return 'Moved to ' + content;
+      case 'copy': await F.copy({ from: p(arg), to: p(content), directory: D, toDirectory: D }); return 'Copied to ' + content;
+      case 'search': {
+        const q = String(content).toLowerCase(), out = [], t0 = Date.now();
+        const walk = async d => { if (out.length >= 100 || Date.now() - t0 > 15000) return; let fs = []; try { fs = (await F.readdir({ path: d, directory: D })).files; } catch { return; }
+          for (const f of fs) { if (f.name.startsWith('.') || f.name === 'Android') continue; const full = (d ? d + '/' : '') + f.name; if (f.name.toLowerCase().includes(q)) out.push(full); if (f.type === 'directory') await walk(full); } };
+        await walk(p(arg)); return out.join('\n') || 'No matches.';
+      }
+      case 'open': window.open(arg, '_blank'); return 'Opened ' + arg;
+      case 'clipboard_get': return await navigator.clipboard.readText();
+      case 'clipboard_set': await navigator.clipboard.writeText(content); return 'Clipboard set.';
+      default: return `On a phone JARVIS cannot ${action}. Use cloud_run for commands.`;
+    }
+  } catch (e) {
+    return /permission|denied|EACCES/i.test(e.message) ? 'JARVIS needs file permission: Android Settings → Apps → JARVIS → Permissions → Files → "Allow management of all files".' : `Phone file error: ${e.message}`;
+  }
+}
 
 /* Context handed to custom tools so they can use everything as sub-tools */
 function toolCtx(J) {

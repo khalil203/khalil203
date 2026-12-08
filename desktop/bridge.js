@@ -23,6 +23,19 @@ async function handle(action, arg, content) {
     case 'read_file': return clip(fs.readFileSync(home(arg), 'utf8'));
     case 'write_file': fs.mkdirSync(path.dirname(home(arg)), { recursive: true }); fs.writeFileSync(home(arg), content ?? ''); return `Wrote ${String(content ?? '').length} chars to ${home(arg)}`;
     case 'list_dir': return clip(fs.readdirSync(home(arg || '~'), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map(d => (d.isDirectory() ? '[dir] ' : '') + d.name).join('\n'));
+    case 'delete': {   // moved to ~/JARVIS-Trash so it can be recovered
+      const src = home(arg); if (!fs.existsSync(src) || src === os.homedir() || src === path.parse(src).root) return `Not deleted: ${src} does not exist or is protected.`;
+      const trash = path.join(os.homedir(), 'JARVIS-Trash'); fs.mkdirSync(trash, { recursive: true });
+      const dest = path.join(trash, `${Date.now()}-${path.basename(src)}`); fs.renameSync(src, dest); return `Moved ${src} to ${dest} (recoverable).`;
+    }
+    case 'move': fs.mkdirSync(path.dirname(home(content)), { recursive: true }); fs.renameSync(home(arg), home(content)); return 'Moved to ' + home(content);
+    case 'copy': fs.mkdirSync(path.dirname(home(content)), { recursive: true }); fs.cpSync(home(arg), home(content), { recursive: true }); return 'Copied to ' + home(content);
+    case 'mkdir': fs.mkdirSync(home(arg), { recursive: true }); return 'Folder ready: ' + home(arg);
+    case 'search': {
+      const q = String(content || '').toLowerCase(), out = [], walk = d => { if (out.length >= 100) return; let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+        for (const e of es) { if (e.name.startsWith('.') || e.name === 'node_modules' || e.name === 'Library') continue; const p = path.join(d, e.name); if (e.name.toLowerCase().includes(q)) out.push(p); if (e.isDirectory()) walk(p); } };
+      walk(home(arg || '~')); return clip(out.slice(0, 100).join('\n') || 'No matches.');
+    }
     case 'clipboard_get': return clip(clipboard.readText());
     case 'clipboard_set': clipboard.writeText(content ?? ''); return 'Clipboard set.';
     default: return 'Unknown action ' + action;

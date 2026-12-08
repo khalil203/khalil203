@@ -1,0 +1,26 @@
+name: JARVIS daily learning
+on:
+  schedule:
+    - cron: '7 0 * * *'          # 07:07 Bangkok time
+  workflow_dispatch:
+    inputs:
+      topic: { required: false, type: string }
+permissions:
+  contents: write
+concurrency:
+  group: jarvis-learn
+jobs:
+  learn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Research and learn
+        env:
+          TOPIC: ${{ github.event.inputs.topic }}
+        run: python3 scripts/learn.py
+      - name: Save knowledge
+        run: |
+          git config user.name "JARVIS"; git config user.email "jarvis@users.noreply.github.com"
+          git add -A knowledge; git commit -qm "JARVIS learned $(date -u +%F)" || exit 0
+          for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 3; done
