@@ -33,7 +33,7 @@
     const bk = ensureBrainKey(), iv = crypto.getRandomValues(new Uint8Array(12));
     const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(bk), enc.encode(JSON.stringify(obj))));
     const out = { v: 2, iv: b64(iv), data: b64(data), at: obj.updatedAt || Date.now(), wraps: {} };
-    if (st().syncPass) {
+    if (st().syncPass && st().syncPass.length >= 12) {          // short phrases are too easy to guess, so they never unlock the cloud copy
       const salt = crypto.getRandomValues(new Uint8Array(16)), wiv = crypto.getRandomValues(new Uint8Array(12));
       const wrapped = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: wiv }, await keyFrom(st().syncPass, salt, 600000), unb64(bk)));
       out.wraps.phrase = { salt: b64(salt), iv: b64(wiv), key: b64(wrapped), it: 600000 };
@@ -149,7 +149,7 @@
   const bar = Object.assign(document.createElement('div'), { id: 'syncBanner', className: 'syncbanner', hidden: true });
   bar.innerHTML = '<span>Your cloud backup needs a recovery phrase.</span> <button type="button">Create my recovery phrase</button>';
   document.body.appendChild(bar); bar.querySelector('button').onclick = createPhrase;
-  function banner() { const need = st().ghToken && (!st().syncPass || J._wrongPass); bar.hidden = !need; bar.querySelector('span').textContent = J._wrongPass ? 'This passphrase does not open your old cloud backup. Make a new recovery phrase to back up this device instead.' : 'Your cloud backup needs a recovery phrase.'; }
+  function banner() { const need = st().ghToken && (!st().syncPass || J._wrongPass || st().syncPass.length < 12); bar.hidden = !need; bar.querySelector('span').textContent = J._wrongPass ? 'This passphrase does not open your old cloud backup. Make a new recovery phrase to back up this device instead.' : st().syncPass && st().syncPass.length < 12 ? 'Your recovery phrase is too short to protect your backup. Make a strong one.' : 'Your cloud backup needs a recovery phrase.'; }
   banner(); setInterval(banner, 3000);
   const passRow = $('#sSyncPass')?.closest('.keyrow') || $('#sSyncPass');
   const mk = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Make one for me' });
@@ -238,9 +238,9 @@
   };
   B.cloud_schedule = {
     def: fn('cloud_schedule', 'Make a job run automatically every N minutes in the cloud, even when no device is on (reports, checks, backups, posting via webhooks). Set every_minutes 0 to delete it.',
-      { name: S_('Short name'), every_minutes: { type: 'number' }, script: S_('Bash script'), where: S_('server or github (github runs at most hourly)') }, ['name', 'every_minutes']),
+      { name: S_('Short name'), every_minutes: { type: 'number' }, script: S_('Bash script'), where: S_('github (default, permanent, hourly at most) or server (every few minutes, resets when the server updates)') }, ['name', 'every_minutes']),
     run: async ({ name, every_minutes, script = '', where }) => {
-      if (where !== 'github' && st().cloudUrl) {
+      if (where === 'server' && st().cloudUrl) {          // server schedules reset when the server redeploys; GitHub ones are permanent
         if (!every_minutes) { await server('DELETE', '/schedules/' + encodeURIComponent(name)); return 'Schedule removed.'; }
         await server('POST', '/schedules', { name, every_minutes, script }); return `Scheduled "${name}" every ${every_minutes} minutes on the server.`;
       }

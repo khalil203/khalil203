@@ -16,6 +16,8 @@
 
   // Device that already knows JARVIS but has no face saved yet: let it start, Face ID can be added later
   if (hasBrain() && !hasFace()) { say('Tap to start'); }
+  // once a face is enrolled, the only ways in are your face or the full cloud restore (GitHub token + phrase)
+  if (hasFace()) { document.querySelector('#btnWake')?.remove(); document.querySelector('#keyForm')?.remove(); }
   if (sessionStorage.getItem('jarvis.justUnlocked')) { sessionStorage.removeItem('jarvis.justUnlocked'); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}. Tap to enter`); }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));

@@ -44,8 +44,18 @@ function setState(s, text) {
 }
 
 /* ── Brain ──────────────────────────────────── */
-function systemPrompt() {
+// pick the memories / skills most related to what he just said, plus the newest ones
+function relevant(list, textOf, query, keep, recent) {
+  const words = new Set(String(query || '').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);
+  const score = x => { const t = textOf(x).toLowerCase(); let n = 0; words.forEach(w => { if (t.includes(w)) n++; }); return n; };
+  const ranked = list.map((x, i) => ({ x, i, s: score(x) })).filter(o => o.s > 0).sort((a, b) => b.s - a.s).slice(0, keep).map(o => o.i);
+  const idx = new Set([...ranked, ...list.map((_, i) => i).slice(-recent)]);
+  return list.filter((_, i) => idx.has(i));
+}
+function systemPrompt(query = J.S.history.slice(-1)[0]?.content || '') {
   const S = J.S, V = J.vision;
+  const mem = relevant(S.memory, m => m.text, query, 20, 12);
+  const skills = [...S.skills.filter(s => !s.auto), ...relevant(S.skills.filter(s => s.auto), s => s.name + ' ' + s.instruction, query, 4, 2)];
   const seen = V?.ready ? (V.present ? `Camera: ${V.identity?.name && V.identity.name !== 'unknown' ? V.identity.name : 'an unrecognized person'} is in front of you, looking ${V.emotion}${V.age ? ', about ' + V.age : ''}.` : 'Camera: nobody in front of you right now.') : 'Camera is off.';
   return [
     `You are JARVIS, the personal AI of Linko (K. LINKO): a Tunisian living in Thailand, freelance digital marketer, influencer and event organizer who builds his own tools and runs several business projects.`,
@@ -63,8 +73,8 @@ function systemPrompt() {
     S.settings.ghToken ? `Self-upgrade: you can improve your own app. Workflow: self_read_file with find= to locate code → self_patch_file with a small exact edit → say it will be live in about a minute → reload_app when he agrees. Never rewrite whole files. If something breaks, self_undo_last_change.` : '',
     S.lastBriefing ? `Latest thing you learned (${S.lastLearned}): ${S.lastBriefing}` : '',
     `Now: ${new Date().toString()}. ${seen} Laptop bridge: ${bridgeOk ? 'linked' : 'NOT CONNECTED. You have NO laptop access right now. If asked, say it is not connected and that he must run jarvis_bridge.py on the laptop'}.`,
-    S.skills.length ? `\n# Learned skills (follow these)\n${S.skills.map(s => `- ${s.name}: ${s.instruction}`).join('\n')}` : '',
-    S.memory.length ? `\n# Memory\n${S.memory.slice(-80).map(m => `- ${m.text}`).join('\n')}` : '',
+    skills.length ? `\n# Learned skills (follow these)\n${skills.map(s => `- ${s.name}: ${s.instruction}`).join('\n')}` : '',
+    mem.length ? `\n# Memory (most relevant; use recall for more)\n${mem.map(m => `- ${m.text}`).join('\n')}` : '',
     Object.keys(S.webhooks).length ? `\n# Webhooks\n${Object.entries(S.webhooks).map(([k, v]) => `- ${k}: ${v.description}`).join('\n')}` : '',
     Object.keys(S.connections).length ? `\n# Connections\n${Object.entries(S.connections).map(([k, v]) => `- ${k}: ${v.description} (${v.base_url})`).join('\n')}` : '',
     S.tasks.some(t => !t.done) ? `\n# Open tasks\n${S.tasks.filter(t => !t.done).slice(0, 20).map(t => `- [${t.id}] ${t.text}${t.due ? ' (due ' + t.due + ')' : ''}`).join('\n')}` : '',
@@ -72,7 +82,6 @@ function systemPrompt() {
 }
 const model = () => { const m = J.S.settings.modelCustom.trim() || J.S.settings.model; return dayOut().m.includes(m) ? (nextModel(m) || m) : m; };
 const onGroq = () => (J.S.settings.provider || 'groq') === 'groq';
-const brainModel = async () => onGroq() ? model() : (J.S.settings.modelCustom.trim() || await J.pickModel(J.S.settings.provider));
 
 /* Brain router: tries each free AI service in order, moving on when one is busy, out of quota or failing. */
 const coolKey = 'jarvis.cool';
@@ -475,6 +484,10 @@ $('#btnType').onclick = () => { closeSheets(); $('#sheet').classList.add('open')
 $('#btnMenu').onclick = () => { const o = $('#menu').classList.contains('open'); closeSheets(); if (!o) $('#menu').classList.add('open'); };
 $('#btnBrain').addEventListener('click', closeSheets); $('#btnSettings').addEventListener('click', closeSheets);
 document.querySelectorAll('[data-closesheet]').forEach(g => g.onclick = closeSheets);
+document.querySelectorAll('#quick button').forEach(b => b.onclick = () => {
+  if (b.dataset.fill) { $('#msg').value = b.dataset.fill; $('#msg').focus(); return; }
+  $('#msg').value = b.dataset.cmd; $('#chat').requestSubmit();
+});
 $('#chat').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t || busy) return; $('#msg').value = ''; J.add('u', t); heard(t); J.stopSpeaking(); ask(t); };
 $('#btnLearnFace').onclick = async () => J.add('t', await J.learnFace('Linko'));
 

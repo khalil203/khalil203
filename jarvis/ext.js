@@ -29,6 +29,7 @@
     }
     const ids = list.map(m => m.id.replace(/^models\//, ''));
     const ver = i => (i.match(/\d+(\.\d+)?/) || ['0'])[0].split('.').map(Number), newer = (a, b) => { const x = ver(a), y = ver(b); return (x[0] - y[0]) || ((x[1] || 0) - (y[1] || 0)); };
+    const P = PROVIDERS[p] || {};
     for (const re of P.prefer || []) { const m = ids.filter(i => re.test(i)).sort(newer).pop(); if (m) return modelCache[p] = m; }
     return modelCache[p] = ids[0];
   }
