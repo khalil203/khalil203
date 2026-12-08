@@ -109,8 +109,8 @@ async function groqFetch(body) {
       if (P.noTools) { delete b.tools; delete b.tool_choice; b.messages = b.messages.filter(x => x.role !== 'tool').map(x => x.tool_calls ? { role: 'assistant', content: x.content || '' } : x); }
       for (let attempt = 0; attempt < 2; attempt++) {
         let r;
-        try { r = P.builtin ? await J.builtinFetch(b) : await fetch(P.url, { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify(b) }); }
-        catch (e) { errs.push(`${p}: ${e.name === 'TimeoutError' ? 'timed out' : 'unreachable'}`); break; }
+        try { r = P.builtin ? await J.builtinFetch(b) : await fetch(P.url, { method: 'POST', signal: J.turnAbort && AbortSignal.any ? AbortSignal.any([J.turnAbort.signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify(b) }); }
+        catch (e) { if (J.turnAbort?.signal.aborted) throw e; errs.push(`${p}: ${e.name === 'TimeoutError' ? 'timed out' : 'unreachable'}`); break; }
         if (r.ok) {
           const label = `${p} · ${m.split('/').pop()}`;
           if (J.activeBrain !== label) { if (J.activeBrain && p !== chain[0]) J.add('t', `Switched brain to ${label}.`); J.activeBrain = label; try { hud(); } catch {} }
@@ -185,7 +185,9 @@ function toolsFor(text, full) {
 
 let busy = false;
 async function ask(text) {
-  if (!J.S.settings.key) { J.add('e', 'Add your free Groq API key in Settings first.'); openDrawer('settings'); return; }
+  if (!J.S.settings.key && !J.noKeyTold) { J.noKeyTold = true; J.add('t', 'No Groq key on this device yet, so I am using a free backup brain. Your key comes back after Face ID restores your cloud brain.'); }
+  if (busy) { J.turnAbort?.abort(); J.stopSpeaking(); }          // a new command always wins over the one still running
+  const ac = J.turnAbort = new AbortController();
   busy = true; setState('thinking');
   J.S.history.push({ role: 'user', content: text });
   const msgs = [{ role: 'system', content: systemPrompt() }, ...J.S.history.slice(-14)];
@@ -235,9 +237,9 @@ async function ask(text) {
         throw e;
       }
     }
-    J.say('I hit my step limit on that one, Sir. Tell me how to continue.');
-  } catch (e) { J.add('e', e.message); caption('Something went wrong: ' + e.message.slice(0, 120)); Face.mood('sad'); }
-  finally { busy = false; J.save(); if (!speaking) setState(micOn ? 'listening' : 'idle'); }
+    if (!ac.signal.aborted) J.say('I hit my step limit on that one, Sir. Tell me how to continue.');
+  } catch (e) { if (ac.signal.aborted) return; J.add('e', e.message); caption('Something went wrong: ' + e.message.slice(0, 120)); Face.mood('sad'); }
+  finally { if (J.turnAbort === ac) { busy = false; J.save(); if (!speaking) setState(micOn ? 'listening' : 'idle'); } }
 }
 
 /* ── Audio: one context, mic level, speech queue ── */
@@ -503,7 +505,15 @@ document.querySelectorAll('#quick button').forEach(b => b.onclick = () => {
   if (b.dataset.fill) { $('#msg').value = b.dataset.fill; $('#msg').focus(); return; }
   $('#msg').value = b.dataset.cmd; $('#chat').requestSubmit();
 });
-$('#chat').onsubmit = e => { e.preventDefault(); const t = $('#msg').value.trim(); if (!t || busy) return; $('#msg').value = ''; J.add('u', t); heard(t); J.stopSpeaking(); ask(t); };
+$('#chat').onsubmit = e => {
+  e.preventDefault(); const t = $('#msg').value.trim(); if (!t) return; $('#msg').value = '';
+  if (confirmResolve) {                                   // a yes/no question is waiting: typing answers it
+    if (/^(y|yes|yeah|yep|sure|ok|okay|do it|go ahead|ใช่|ได้|โอเค|ตกลง)\b/i.test(t)) return confirmResolve(true);
+    if (/^(n|no|nope|cancel|stop|don'?t|ไม่|ยกเลิก)\b/i.test(t)) return confirmResolve(false);
+    confirmResolve(false);
+  }
+  J.add('u', t); heard(t); J.stopSpeaking(); ask(t);
+};
 $('#btnLearnFace').onclick = async () => J.add('t', await J.learnFace('Linko'));
 
 /* ── Reminders ── */
