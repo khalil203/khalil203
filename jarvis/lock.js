@@ -13,61 +13,76 @@
   const owner = () => st().owner || J.S.faces?.[0]?.name || '';
   const hasFace = () => (J.S.faces || []).length > 0;
   const hasBrain = () => !!(st().key || J.S.memory.length || hasFace() || st().ghToken);
-  let busy = false, unlocked = false, retry = 0;
+  let busy = false, unlocked = false;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // Device that already knows JARVIS but has no face saved yet: let it start, Face ID can be added later
   if (hasBrain() && !hasFace()) { say('Tap to start'); }
   // once a face is enrolled, the only ways in are your face or the full cloud restore (GitHub token + phrase)
-  const more = document.querySelector('#gateMore'); let fails = 0;
+  const more = document.querySelector('#gateMore');
   if (hasFace()) more?.remove();                  // this device is already yours: no other way in here
-  else if (more) more.hidden = true;              // new device: other ways in only appear if Face ID keeps failing
-  if (sessionStorage.getItem('jarvis.justUnlocked')) { sessionStorage.removeItem('jarvis.justUnlocked'); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}. Tap to enter`); }
+  else if (more) { more.hidden = true; setTimeout(() => { if (!unlocked && more.isConnected) more.hidden = false; }, 60000); }   // new device: backup only if Face ID hasn't worked after a minute
 
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // ── live face-scan drawing: mesh dots over your face + a progress ring that fills as it recognises you
+  const mesh = $('#gateMesh'), mx = mesh.getContext('2d');
+  const progress = p => ring.style.setProperty('--p', Math.max(0, Math.min(1, p)).toFixed(2));
+  function draw(V) {
+    const S = mesh.clientWidth * (devicePixelRatio > 1 ? 1.5 : 1); if (mesh.width !== S) mesh.width = mesh.height = S;
+    mx.clearRect(0, 0, S, S);
+    const pts = V.face?.meshRaw, vid = V.video; if (!pts || !vid?.videoWidth) return;
+    const a = vid.videoWidth / vid.videoHeight, w = a > 1 ? S * a : S, h = a > 1 ? S : S / a, ox = (S - w) / 2, oy = (S - h) / 2;
+    mx.fillStyle = ring.classList.contains('ok') ? '#a0ffdc' : '#7fe9ff';
+    for (let i = 0; i < pts.length; i += 4) { const [x, y] = pts[i]; mx.fillRect(S - (ox + x * w) - 1, oy + y * h - 1, 2.2, 2.2); }
+  }
+
   async function camera() {
-    step('cam'); say('Starting camera…'); ring.classList.add('cam');
-    J.scanning = true;
-    J.onCamStream = v => { cam.srcObject = v.srcObject; cam.play().catch(() => {}); say('Look at the camera'); step('face', ['cam']); };
-    if (J.vision?.video) J.onCamStream(J.vision.video);
+    step('cam'); ring.classList.add('cam'); J.scanning = true;
+    J.onCamStream = v => { cam.srcObject = v.srcObject; cam.play().catch(() => {}); step('face', ['cam']); say('Getting the scanner ready…'); };
+    if (J.vision?.video) J.onCamStream(J.vision.video); else say('Starting camera…');
     const V = J.vision?.ready ? J.vision : await startEyes();
     if (!V?.video) throw new Error('Camera not available');
     cam.srcObject = V.video.srcObject; cam.play().catch(() => {});
+    const prev = J.onVision; J.onVision = v => { prev?.(v); if (J.scanning) draw(v); };
     return V;
   }
 
+  // One continuous scan — no restarts, no repeated messages. Liveness uses the best of the last frames
+  // (a single dark or blurry frame on a phone camera should not fail you).
+  const hist = [];
+  const liveOk = V => { hist.push([V.live, V.real]); if (hist.length > 8) hist.shift(); return Math.max(...hist.map(x => x[0])) >= 0.4 && Math.max(...hist.map(x => x[1])) >= 0.4; };
+  const tip = (V, t) => !V.present ? (t > 12 ? 'Move your face into the circle' : 'Look at the camera')
+    : V.identity?.name === 'unknown' ? 'Face not recognised' : !liveOk(V) ? 'Hold still…' : 'Scanning…';
+
   async function scanLocal(V) {
-    step('face', ['cam']); say('Look at the camera');
     let good = 0;
-    for (let t = 0; t < 70; t++) {                    // about 20 seconds
-      await sleep(300);
-      if (!V.present) { if (t > 10) say('Move into the light'); good = 0; continue; }
-      const id = V.identity, liveOk = V.live >= 0.5 && V.real >= 0.5;
-      if (id?.name === owner() && id.score >= 0.55 && liveOk) { if (++good >= 2) return true; }
-      else if (id && id.name === 'unknown' && t > 8) { good = 0; say('Face not recognised'); }
-      else if (!liveOk && t > 8) say('Hold still, checking it is really you');
+    for (let t = 0; !unlocked; t++) {
+      await sleep(120); if (document.hidden) { await sleep(500); continue; }
+      const id = V.identity, live = V.present && liveOk(V);
+      if (V.present && id?.name === owner() && id.score >= 0.55 && live) good++; else good = Math.max(0, good - 1);
+      progress(V.present ? 0.25 + Math.min(1, (id?.score || 0) / 0.55) * 0.45 + good * 0.15 : 0);
+      if (good >= 2) return true;
+      say(tip(V, t));
     }
-    return false;
   }
 
+  let lastAsk = 0;
   async function scanRemote(V) {
-    step('face', ['cam']); say('Look at the camera');
-    const embs = [];
-    for (let t = 0; t < 70 && embs.length < 3; t++) {
-      await sleep(300);
-      if (V.present && V.embedding && V.live >= 0.5 && V.real >= 0.5) embs.push(V.embedding);
-    }
-    if (!embs.length) return false;
-    say('Checking with your cloud…');
     const url = st().cloudUrl || CLOUD;
-    for (let tries = 0; tries < 12; tries++) {     // the free server may need up to a minute to wake up
+    for (let t = 0; !unlocked; t++) {
+      const embs = [];
+      while (embs.length < 2) {
+        await sleep(120); if (document.hidden) { await sleep(500); continue; }
+        if (V.present && V.embedding && liveOk(V)) embs.push(V.embedding);
+        progress(V.present ? 0.25 + embs.length * 0.2 : 0); if (embs.length < 2) say(tip(V, t++));
+      }
+      const wait = 10000 - (Date.now() - lastAsk); if (wait > 0) { say('Scanning…'); await sleep(wait); }   // the cloud allows 6 checks a minute
+      lastAsk = Date.now(); say('Checking with your cloud…'); progress(0.75);
       try {
-        const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeddings: embs, live: V.live, real: V.real }), signal: AbortSignal.timeout(30000) });
-        if (r.status === 403 || r.status === 429) { say((await r.json().catch(() => ({}))).detail || 'Face not recognised'); return false; }
-        if (r.ok) { const k = await r.json(); say('Opening your brain…'); await J.openWithKey(k.gistId, k.brainKey, k.raw); return 'reload'; }
-      } catch {}
-      say('Waking your cloud…'); await sleep(7000);
+        const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeddings: embs, live: Math.max(...hist.map(x => x[0])), real: Math.max(...hist.map(x => x[1])) }), signal: AbortSignal.timeout(45000) });
+        if (r.ok) { const k = await r.json(); say('Opening your brain…'); progress(0.9); await J.openWithKey(k.gistId, k.brainKey, k.raw); return true; }
+        say(r.status === 403 ? 'Face not recognised' : 'Waking your cloud…');
+      } catch { say('Waking your cloud…'); }
     }
-    say('Your cloud is not answering. Try again in a minute.'); return false;
   }
 
   async function scan() {
@@ -76,12 +91,9 @@
       if (unlocked || (hasBrain() && !hasFace()) || ring.classList.contains('ok')) return enter();
       const V = await camera();
       const r = hasFace() ? await scanLocal(V) : await scanRemote(V);
-      if (r === 'reload') { sessionStorage.setItem('jarvis.justUnlocked', '1'); return location.reload(); }
-      if (r) { learn(V); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(600); return enter(); }
-      ring.classList.add('bad'); step('face', ['cam']); if (++fails >= 3 && more?.isConnected) more.hidden = false; if (!/not|light|cloud/i.test(msg.textContent)) say('No match yet. Trying again…');
-      retry = setTimeout(() => { if (!unlocked && !document.hidden) scan(); }, 2500);          // keep trying by itself
+      if (r) { learn(V); ring.classList.add('ok'); progress(1); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(500); return enter(); }
     } catch (e) { ring.classList.add('bad'); say(e.message); }
-    finally { busy = false; J.scanning = false; }
+    finally { busy = false; J.scanning = false; mx.clearRect(0, 0, mesh.width, mesh.height); }
   }
   // Each successful unlock teaches JARVIS your face in today's light (kept to the newest 24 samples)
   function learn(V) {
@@ -99,11 +111,10 @@
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (unlocked && hasFace() && Date.now() - hiddenAt > 15 * 60e3) {
       unlocked = false; lockedAt = Date.now(); try { J.stopSpeaking(); setMic(false); } catch {}
-      ring.classList.remove('ok', 'bad'); step(''); gate.classList.remove('gone'); scan();
+      ring.classList.remove('ok', 'bad'); progress(0); step(''); gate.classList.remove('gone'); scan();
     }
   });
   step('');
   // Face ID style: start scanning as soon as JARVIS opens
-  if (!sessionStorage.getItem('jarvis.justUnlocked')) setTimeout(() => { if (!busy && !unlocked) scan(); }, 300);
-  else setTimeout(() => { if (!unlocked) enter(); }, 400);          // just restored from the cloud: go straight in
+  setTimeout(() => { if (!busy && !unlocked) scan(); }, 300);
 })();

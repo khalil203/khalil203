@@ -96,7 +96,7 @@ def vault_unlock(u: Unlock, request: Request):
     now = time.time(); hits = [t for t in _hits.get(ip, []) if now - t < 60]; _hits[ip] = hits + [now]
     if len(hits) >= 6 or sum(1 for e in _events if now - e["t"] < 3600 and not e["ok"]) >= 30: raise HTTPException(429, "Too many tries. Wait a minute.")
     if not VAULT_KEY or not GIST_ID: raise HTTPException(503, "Face login is not set up yet.")
-    if u.live < 0.5 or u.real < 0.5: raise HTTPException(403, "Live face not confirmed.")
+    if u.live < 0.4 or u.real < 0.4: raise HTTPException(403, "Live face not confirmed.")
     v = load_vault(); best = 0.0
     for e in u.embeddings[:5]:
         for f in v["faces"]: best = max(best, human_similarity(e, f))

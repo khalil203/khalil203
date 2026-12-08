@@ -13,17 +13,17 @@
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://api.groq.com" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=44">
+<link rel="stylesheet" href="style.css?v=45">
 </head>
 <body>
 <script>
 /* Force upgrade: if a newer JARVIS is published, clear old copies and reload it (checked on open and every 10 minutes). */
-window.APP_V = '44';
+window.APP_V = '45';
 window.checkUpdate = async (quiet) => {
   try {
     const d = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
     if (d.v === APP_V || sessionStorage.getItem('jv-upd-' + d.v)) return false;
-    if (quiet && window.J && (document.querySelector('#status')?.textContent || '').match(/Thinking|Speaking|Listening/)) return false;
+    if (quiet && !document.hidden) return false;                    // never refresh while you're looking at JARVIS; it updates next time you come back
     sessionStorage.setItem('jv-upd-' + d.v, '1');
     for (const k of await caches.keys()) if (k.startsWith('jarvis-') && !k.startsWith('jarvis-cdn')) await caches.delete(k);
     for (const r of (await navigator.serviceWorker?.getRegistrations()) || []) await r.update().catch(() => {});
@@ -36,7 +36,7 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
   <div class="gate">
     <button id="btnScan" class="ring" aria-label="Scan my face">
       <video id="gateCam" muted playsinline></video>
-      <span class="sweep"></span>
+      <canvas id="gateMesh"></canvas><span class="laser"></span><span class="sweep"></span>
     </button>
     <ol class="steps" aria-hidden="true">
       <li data-step="cam"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></li>
@@ -233,14 +233,14 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=44"></script>
-<script src="tools.js?v=44"></script>
-<script src="app.js?v=44"></script>
-<script src="ext.js?v=44"></script>
-<script src="files.js?v=44"></script>
-<script src="cloud.js?v=44"></script>
-<script src="builtin.js?v=44"></script>
-<script src="learn.js?v=44"></script>
-<script src="lock.js?v=44"></script>
+<script src="core.js?v=45"></script>
+<script src="tools.js?v=45"></script>
+<script src="app.js?v=45"></script>
+<script src="ext.js?v=45"></script>
+<script src="files.js?v=45"></script>
+<script src="cloud.js?v=45"></script>
+<script src="builtin.js?v=45"></script>
+<script src="learn.js?v=45"></script>
+<script src="lock.js?v=45"></script>
 </body>
 </html>
