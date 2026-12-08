@@ -100,7 +100,7 @@ def vault_unlock(u: Unlock, request: Request):
     v = load_vault(); best = 0.0
     for e in u.embeddings[:5]:
         for f in v["faces"]: best = max(best, human_similarity(e, f))
-    ok = best >= 0.6
+    ok = best >= 0.55                                                  # same bar as on the device
     _events.append({"t": now, "ok": ok, "score": best, "ip": ip}); del _events[:-200]
     if not ok: raise HTTPException(403, "Face not recognised.")
     owner = os.environ.get("JARVIS_GIST_OWNER", "khalil203")
@@ -157,4 +157,12 @@ def scheduler():
         time.sleep(30)
 
 threading.Thread(target=scheduler, daemon=True).start()
+
+def stay_awake():   # free Render servers sleep after 15 idle minutes; a ping through the public URL every 10 minutes keeps it on
+    url = os.environ.get("RENDER_EXTERNAL_URL")
+    while url:
+        time.sleep(600)
+        try: urllib.request.urlopen(url + "/health", timeout=30).read()
+        except Exception: pass
+threading.Thread(target=stay_awake, daemon=True).start()
 if not os.environ.get("JARVIS_TOKEN") and not TOKEN_SHA: print("JARVIS cloud token:", TOKEN, flush=True)

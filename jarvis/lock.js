@@ -5,6 +5,7 @@
 (() => {
   const $ = s => document.querySelector(s), st = () => J.S.settings;
   const CLOUD = 'https://jarvis-cloud-ce2b.onrender.com';
+  fetch((J.S.settings.cloudUrl || CLOUD) + '/health').catch(() => {});      // wake the cloud now, while the camera starts
   const ring = $('#btnScan'), cam = $('#gateCam'), msg = $('#gateMsg'), gate = $('#boot');
   const steps = ['cam', 'face', 'open'];
   const step = (name, done = []) => document.querySelectorAll('.steps li').forEach(li => { li.classList.toggle('on', li.dataset.step === name || done.includes(li.dataset.step)); li.classList.toggle('done', done.includes(li.dataset.step)); });
@@ -17,7 +18,9 @@
   // Device that already knows JARVIS but has no face saved yet: let it start, Face ID can be added later
   if (hasBrain() && !hasFace()) { say('Tap to start'); }
   // once a face is enrolled, the only ways in are your face or the full cloud restore (GitHub token + phrase)
-  if (hasFace()) { document.querySelector('#gateMore')?.remove(); }        // this device is already yours: no other way in here
+  const more = document.querySelector('#gateMore'); let fails = 0;
+  if (hasFace()) more?.remove();                  // this device is already yours: no other way in here
+  else if (more) more.hidden = true;              // new device: other ways in only appear if Face ID keeps failing
   if (sessionStorage.getItem('jarvis.justUnlocked')) { sessionStorage.removeItem('jarvis.justUnlocked'); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}. Tap to enter`); }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -56,13 +59,13 @@
     if (!embs.length) return false;
     say('Checking with your cloud…');
     const url = st().cloudUrl || CLOUD;
-    for (let tries = 0; tries < 6; tries++) {      // the free server may need a minute to wake up
+    for (let tries = 0; tries < 12; tries++) {     // the free server may need up to a minute to wake up
       try {
         const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeddings: embs, live: V.live, real: V.real }), signal: AbortSignal.timeout(30000) });
         if (r.status === 403 || r.status === 429) { say((await r.json().catch(() => ({}))).detail || 'Face not recognised'); return false; }
         if (r.ok) { const k = await r.json(); say('Opening your brain…'); await J.openWithKey(k.gistId, k.brainKey, k.raw); return 'reload'; }
       } catch {}
-      say('Waking your cloud…'); await sleep(8000);
+      say('Waking your cloud…'); await sleep(7000);
     }
     say('Your cloud is not answering. Try again in a minute.'); return false;
   }
@@ -75,7 +78,7 @@
       const r = hasFace() ? await scanLocal(V) : await scanRemote(V);
       if (r === 'reload') { sessionStorage.setItem('jarvis.justUnlocked', '1'); return location.reload(); }
       if (r) { learn(V); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(600); return enter(); }
-      ring.classList.add('bad'); step('face', ['cam']); if (!/not|light|cloud/i.test(msg.textContent)) say('No match yet. Trying again…');
+      ring.classList.add('bad'); step('face', ['cam']); if (++fails >= 3 && more?.isConnected) more.hidden = false; if (!/not|light|cloud/i.test(msg.textContent)) say('No match yet. Trying again…');
       retry = setTimeout(() => { if (!unlocked && !document.hidden) scan(); }, 2500);          // keep trying by itself
     } catch (e) { ring.classList.add('bad'); say(e.message); }
     finally { busy = false; J.scanning = false; }
