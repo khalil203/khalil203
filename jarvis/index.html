@@ -14,12 +14,12 @@
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://api.groq.com" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=47">
+<link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
 <script>
 /* Force upgrade: if a newer JARVIS is published, clear old copies and reload it (checked on open and every 10 minutes). */
-window.APP_V = '47';
+window.APP_V = '48';
 window.checkUpdate = async (quiet) => {
   try {
     const d = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
@@ -100,12 +100,12 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
 
 <nav class="bar">
   <button id="btnType">Type</button>
+  <button id="btnMic" aria-pressed="false">Mic off</button>
   <button id="btnMenu">Menu</button>
 </nav>
 
 <section id="menu" class="sheet menu">
   <div class="grab" data-closesheet></div>
-  <button id="btnMic" class="mrow tog">Microphone</button>
   <button id="btnEye" class="mrow tog">Camera</button>
   <button id="btnHand" class="mrow tog">Hand control</button>
   <button id="btnChat" class="mrow">Conversation</button>
@@ -234,14 +234,14 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=47"></script>
-<script src="tools.js?v=47"></script>
-<script src="app.js?v=47"></script>
-<script src="ext.js?v=47"></script>
-<script src="files.js?v=47"></script>
-<script src="cloud.js?v=47"></script>
-<script src="builtin.js?v=47"></script>
-<script src="learn.js?v=47"></script>
-<script src="lock.js?v=47"></script>
+<script src="core.js?v=48"></script>
+<script src="tools.js?v=48"></script>
+<script src="app.js?v=48"></script>
+<script src="ext.js?v=48"></script>
+<script src="files.js?v=48"></script>
+<script src="cloud.js?v=48"></script>
+<script src="builtin.js?v=48"></script>
+<script src="learn.js?v=48"></script>
+<script src="lock.js?v=48"></script>
 </body>
 </html>

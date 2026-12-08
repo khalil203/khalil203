@@ -34,7 +34,7 @@ const DIR = /\[[a-z][a-z ]{1,22}\]\s*/gi;   // voice directions like [warm] are 
 J.add = (who, text) => { logEl.querySelector('.empty')?.remove(); const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = who === 'a' ? String(text).replace(DIR, '') : text; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; return d; };
 const caption = t => { t = String(t).replace(DIR, ''); $('#caption').textContent = t.length > 240 ? '…' + t.slice(-240) : t; };
 const heard = t => { $('#heard').textContent = t; };
-const micBtn = () => $('#btnMic').classList.toggle('on', micOn);
+const micBtn = () => { const b = $('#btnMic'); b.classList.toggle('on', micOn); b.textContent = micOn ? 'Mic on' : 'Mic off'; b.setAttribute('aria-pressed', micOn); };
 let state = 'sleeping';
 function setState(s, text) {
   state = s; $('#status').textContent = text || { idle: micOn ? 'Ready' : 'Tap the core to talk', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', sleeping: 'Offline' }[s] || s;
@@ -244,16 +244,24 @@ async function ask(text) {
 
 /* ── Audio: one context, mic level, speech queue ── */
 let actx, micStream, micAnalyser, micLevel = 0, noise = .01, outAnalyser;
-async function initAudio() {
+async function initAudio(withMic = true) {
   actx ||= new AudioContext();
   if (actx.state === 'suspended') { await Promise.race([actx.resume(), sleep(400)]); if (actx.state === 'suspended') ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => actx.resume(), { once: true })); }
-  if (!micStream) {
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    micAnalyser = actx.createAnalyser(); micAnalyser.fftSize = 1024; actx.createMediaStreamSource(micStream).connect(micAnalyser);
+  if (!micAnalyser) {
+    micAnalyser = actx.createAnalyser(); micAnalyser.fftSize = 1024;
     outAnalyser = actx.createAnalyser(); outAnalyser.fftSize = 512; outAnalyser.connect(actx.destination);
     meter();
   }
+  if (withMic) await openMic();
 }
+// The real microphone is only open while the mic is ON — turning it off releases it completely (the phone's mic light goes off)
+let micSrc = null;
+async function openMic() {
+  if (micStream) return;
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  micSrc = actx.createMediaStreamSource(micStream); micSrc.connect(micAnalyser);
+}
+function closeMic() { try { micStream?.getTracks().forEach(t => t.stop()); micSrc?.disconnect(); } catch {} micStream = null; micSrc = null; micLevel = 0; }
 let loudSince = 0;
 function meter() {
   const b = new Float32Array(micAnalyser.fftSize), o = new Uint8Array(outAnalyser.fftSize);
@@ -335,6 +343,7 @@ async function pump() {
 let micOn = false;
 async function listenOnce(maxWaitMs = 15000) {
   const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  if (!micStream) return '';
   const rec = new MediaRecorder(micStream, mime ? { mimeType: mime } : {}); const chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   rec.start(200); setState('listening', J.S.settings.wake ? 'Say "Jarvis…"' : 'Listening');
@@ -368,17 +377,21 @@ async function conversation() {
     if (busy || speaking || confirming) { await sleep(80); continue; }
     try {
       let t = await listenOnce();
-      if (junk(t)) { if (!busy && !speaking) setState('listening'); continue; }
+      if (junk(t)) { if (!busy && !speaking) setState(micOn ? 'listening' : 'idle'); continue; }
       if (J.S.settings.wake) { if (!/jarvis|จาร์วิส|จาวิส/i.test(t)) continue; t = t.replace(/^\W*(hey\s+)?jarvis[,!.]?\s*/i, '') || 'Yes?'; }
       if (/^(stop|be quiet|quiet|shut up|enough)[.!]?$/i.test(t)) { J.stopSpeaking(); continue; }
-      if (/^(goodbye|bye|go to sleep|sleep|that'?s all)[.!]?$/i.test(t)) { setMic(false); J.say('Standing by, Sir.'); break; }
+      if (/^(goodbye|bye|go to sleep|sleep|that'?s all|stop listening|mute|mic off|turn off (the )?mic(rophone)?|ปิดไมค์)[.!]?$/i.test(t)) { setMic(false); J.say('Mic off. Tap the mic or type when you need me, Sir.'); break; }
       J.add('u', t); heard(t); caption(''); await ask(t);
     } catch (e) { J.add('e', e.message); await sleep(1500); }
   }
 }
-function setMic(on) {
+let looping = false;
+async function setMic(on, remember = true) {
+  if (on) { try { await initAudio(); } catch (e) { J.add('e', 'Microphone blocked: allow microphone access for JARVIS, then tap the mic again.'); on = false; } }
   micOn = on; micBtn();
-  if (on) { conversation(); if (!busy && !speaking) setState('listening'); } else if (!busy && !speaking) setState('idle');
+  if (remember) { J.S.settings.micAuto = on; J.save(); }        // JARVIS remembers whether you like the mic on
+  if (on) { if (!looping) { looping = true; conversation().finally(() => { looping = false; if (micOn) setMic(true, false); }); } if (!busy && !speaking) setState('listening'); }
+  else { closeMic(); if (!busy) setState(speaking ? 'speaking' : 'idle'); }
 }
 
 /* ── Confirm by voice, gesture or tap ── */
@@ -452,7 +465,7 @@ J.onHand = h => {
   const G = GESTURES[gestureNow];
   $('#vHand').textContent = G ? G[0] : 'Tracking';
   if (J.vision) J.vision.gesture = gestureNow;
-  if (G?.[1] && !gestureFired && performance.now() - gestureSince > 700) { gestureFired = true; G[1](); }
+  if (G?.[1] && !gestureFired && performance.now() - gestureSince > (h.gesture === 'Open_Palm' ? 1500 : 700)) { gestureFired = true; G[1](); }
 };
 
 /* ── Wake & greeting ── */
@@ -462,7 +475,7 @@ async function wake() {
   const k = $('#bootKey')?.value.trim();
   if (k) { J.S.settings.key = k; $('#sKey').value = k; J.save(); loadModels(); }
   $('#boot').classList.add('gone');
-  try { await initAudio(); } catch (e) { J.add('e', 'Microphone: ' + e.message); }
+  try { await initAudio(J.S.settings.micAuto !== false); } catch (e) { J.add('e', 'Microphone: ' + e.message); }
   Face.mood('surprised'); setTimeout(() => Face.mood('neutral'), 600);
   if (J.S.settings.voiceEngine === 'kokoro') enableHD();
   JT.runTool('pc_command', { action: 'info' }, J).then(r => { bridgeOk = /^Connected/.test(String(r)); hud(); });
@@ -477,7 +490,7 @@ async function wake() {
   else if (J.vision?.ready && !J.S.faces.length) J.say(`${part}. I'm JARVIS, your assistant. Say "learn my face" and I will remember you.`);
   else J.say(`${part}, Sir. JARVIS online.${extra}`);
   greeted = true;
-  if (micStream) setMic(true);
+  if (J.S.settings.micAuto !== false) setMic(true, false);
 }
 $('#btnWake').onclick = wake;
 
@@ -491,7 +504,7 @@ async function enableHD() {
 }
 
 /* ── Buttons ── */
-$('#btnMic').onclick = async () => { if (!micStream) await initAudio(); J.stopSpeaking(); setMic(!micOn); };
+$('#btnMic').onclick = async () => { J.stopSpeaking(); await setMic(!micOn); };
 $('#core').onclick = () => { if (speaking) J.stopSpeaking(); else $('#btnMic').click(); };
 $('#btnEye').onclick = () => J.vision ? stopEyes() : startEyes();
 $('#btnHand').onclick = () => { J.S.settings.hands = !J.S.settings.hands; $('#sHands').checked = J.S.settings.hands; J.save(); $('#btnHand').classList.toggle('on', J.S.settings.hands); if (J.S.settings.hands && !J.vision) startEyes(); };
