@@ -4,7 +4,8 @@
 'use strict';
 (() => {
   const cv = document.getElementById('core'), g = cv.getContext('2d');
-  const N = 1100, pts = [];
+  const weak = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 8) <= 4 || /Android|iPhone|iPad/.test(navigator.userAgent);
+  const N = weak ? 450 : 900, pts = [];          // lighter animation on phones and older computers
   const GA = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), a = i * GA; pts.push([Math.cos(a) * r, y, Math.sin(a) * r, Math.random()]); }
   const MOOD = {        // speed, spread, hue shift, brightness
@@ -22,7 +23,7 @@
   const cur = { ...MOOD.sleeping, tx: 0, ty: 0, talk: 0 }, tgt = { ...MOOD.sleeping, tx: 0, ty: 0 };
   let moodName = 'sleeping', talkT = 0, scanning = false, recog = false, rot = 0, t = 0, tracked = false;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const size = () => { const r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); cv.width = r.width * d; cv.height = r.height * d; };
+  const size = () => { const r = cv.getBoundingClientRect(), d = Math.min(weak ? 1 : 1.5, devicePixelRatio || 1); cv.width = r.width * d; cv.height = r.height * d; };
   new ResizeObserver(size).observe(cv); size();
 
   const col = (a, warm) => warm > 0 ? `rgba(${127 + warm * 128 | 0},${233 - warm * 60 | 0},${255 - warm * 160 | 0},${a})` : `rgba(${127 + warm * 60 | 0},${233 + warm * 40 | 0},255,${a})`;

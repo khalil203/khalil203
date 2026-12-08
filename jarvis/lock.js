@@ -23,6 +23,9 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function camera() {
     step('cam'); say('Starting camera…'); ring.classList.add('cam');
+    J.scanning = true;
+    J.onCamStream = v => { cam.srcObject = v.srcObject; cam.play().catch(() => {}); say('Look at the camera'); step('face', ['cam']); };
+    if (J.vision?.video) J.onCamStream(J.vision.video);
     const V = J.vision?.ready ? J.vision : await startEyes();
     if (!V?.video) throw new Error('Camera not available');
     cam.srcObject = V.video.srcObject; cam.play().catch(() => {});
@@ -36,7 +39,7 @@
       await sleep(300);
       if (!V.present) { if (t > 10) say('Move into the light'); good = 0; continue; }
       const id = V.identity, liveOk = V.live >= 0.5 && V.real >= 0.5;
-      if (id?.name === owner() && id.score >= 0.6 && liveOk) { if (++good >= 3) return true; }
+      if (id?.name === owner() && id.score >= 0.55 && liveOk) { if (++good >= 2) return true; }
       else if (id && id.name === 'unknown' && t > 8) { good = 0; say('Face not recognised'); }
       else if (!liveOk && t > 8) say('Hold still, checking it is really you');
     }
@@ -74,7 +77,7 @@
       if (r) { learn(V); ring.classList.add('ok'); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(900); return enter(); }
       ring.classList.add('bad'); step('face', ['cam']); if (!/not|light|cloud/i.test(msg.textContent)) say('No match. Tap to try again');
     } catch (e) { ring.classList.add('bad'); say(e.message); }
-    finally { busy = false; }
+    finally { busy = false; J.scanning = false; }
   }
   // Each successful unlock teaches JARVIS your face in today's light (kept to the newest 24 samples)
   function learn(V) {

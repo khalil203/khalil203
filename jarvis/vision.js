@@ -11,11 +11,12 @@ export async function startVision(J, { hands = true } = {}) {
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   video.className = 'hidden-cam';
   document.body.appendChild(video);
-  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false });
+  const humanP = import(HUMAN);                                  // start downloading the face model while the camera opens
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } }, audio: false });
   await video.play();
-  V.video = video;
+  V.video = video; J.onCamStream?.(video);                       // preview appears now, before the AI is ready
 
-  const { default: Human } = await import(HUMAN);
+  const { default: Human } = await humanP;
   const human = new Human({
     modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/models/',
     backend: 'webgl', cacheSensitivity: 0, filter: { enabled: true, equalization: true },
@@ -46,11 +47,11 @@ export async function startVision(J, { hands = true } = {}) {
       if (V.present !== wasPresent) { wasPresent = V.present; J.onPresence?.(V.present); }
       J.onVision?.(V);
     } catch (e) { V.error = e.message; }
-    setTimeout(faceLoop, 160);
+    setTimeout(faceLoop, J.scanning ? 120 : document.hidden ? 2000 : 600);
   };
 
-  // ── hand loop ~20 fps
-  if (hands) {
+  // ── hands: loaded in the background after face is ready; tracking slows down when no hand is seen
+  const loadHands = async () => {
     try {
       const { GestureRecognizer, FilesetResolver } = await import(MP + '/vision_bundle.mjs');
       const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
@@ -65,17 +66,21 @@ export async function startVision(J, { hands = true } = {}) {
               const tip = lm[8], thumb = lm[4];
               const pinch = Math.hypot(tip.x - thumb.x, tip.y - thumb.y) < .045;
               J.onHand?.({ x: 1 - tip.x, y: tip.y, pinch, gesture: g && g.score > .6 ? g.categoryName : 'None' });
+              lastHand = Date.now();
             } else J.onHand?.(null);
           }
         } catch {}
-        setTimeout(handLoop, 50);
+        const idle = J.S.settings.hands === false || document.hidden || J.scanning;
+        setTimeout(handLoop, idle ? 1000 : Date.now() - lastHand < 3000 ? 66 : 250);
       };
+      let lastHand = 0;
       handLoop();
     } catch (e) { V.error = 'hands: ' + e.message; }
-  }
+  };
 
   V.ready = true;
   faceLoop();
+  if (hands) setTimeout(loadHands, 1500);
 
   // ── helpers exposed to tools
   V.enroll = async (name, onStep) => {
