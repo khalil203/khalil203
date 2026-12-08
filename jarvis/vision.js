@@ -31,6 +31,7 @@ export async function startVision(J, { hands = true } = {}) {
   let lastSeen = 0, wasPresent = false;
   const faceLoop = async () => {
     try {
+      human.config.face.emotion.enabled = !J.scanning;   // skip emotion while unlocking: fewer models per frame = faster Face ID
       const r = await human.detect(video);
       const f = r.face?.[0];
       if (f && f.faceScore > .5) {

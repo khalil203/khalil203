@@ -60,7 +60,7 @@
       const id = V.identity, live = V.present && liveOk(V);
       if (V.present && id?.name === owner() && id.score >= 0.55 && live) good++; else good = Math.max(0, good - 1);
       progress(V.present ? 0.25 + Math.min(1, (id?.score || 0) / 0.55) * 0.45 + good * 0.15 : 0);
-      if (good >= 2) return true;
+      if (good >= 2 || (good && id.score >= 0.62)) return true;   // a clear match opens on the first frame
       say(tip(V, t));
     }
   }
@@ -116,5 +116,5 @@
   });
   step('');
   // Face ID style: start scanning as soon as JARVIS opens
-  setTimeout(() => { if (!busy && !unlocked) scan(); }, 300);
+  setTimeout(() => { if (!busy && !unlocked) scan(); }, 0);
 })();

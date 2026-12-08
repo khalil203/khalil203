@@ -172,7 +172,7 @@
   /* ── Orpheus voice (Groq) ── */
   J.orpheus = async (text, ctx) => {
     const r = await fetch('https://api.groq.com/openai/v1/audio/speech', { method: 'POST', headers: { Authorization: 'Bearer ' + J.S.settings.key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'canopylabs/orpheus-v1-english', voice: J.S.settings.orpheusVoice || 'daniel', input: text.slice(0, 400), response_format: 'wav' }) });
+      body: JSON.stringify({ model: 'canopylabs/orpheus-v1-english', voice: J.S.settings.orpheusVoice || 'daniel', input: text.slice(0, 200), response_format: 'wav' }) });
     if (!r.ok) throw new Error('Orpheus ' + r.status);
     return ctx.decodeAudioData(await r.arrayBuffer());
   };

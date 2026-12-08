@@ -30,8 +30,9 @@ addEventListener('storage', e => {
 
 /* ── UI ─────────────────────────────────────── */
 const logEl = $('#log');
-J.add = (who, text) => { logEl.querySelector('.empty')?.remove(); const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = text; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; return d; };
-const caption = t => { $('#caption').textContent = t.length > 240 ? '…' + t.slice(-240) : t; };
+const DIR = /\[[a-z][a-z ]{1,22}\]\s*/gi;   // voice directions like [warm] are for the voice only, never shown
+J.add = (who, text) => { logEl.querySelector('.empty')?.remove(); const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = who === 'a' ? String(text).replace(DIR, '') : text; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; return d; };
+const caption = t => { t = String(t).replace(DIR, ''); $('#caption').textContent = t.length > 240 ? '…' + t.slice(-240) : t; };
 const heard = t => { $('#heard').textContent = t; };
 const micBtn = () => $('#btnMic').classList.toggle('on', micOn);
 let state = 'sleeping';
@@ -62,7 +63,8 @@ function systemPrompt(query = J.S.history.slice(-1)[0]?.content || '') {
     `You talk with him in real time by voice, see him through a hidden camera, and run on his phone, computers and free cloud computers. You organise his work, create content, run automations, manage files and build new tools for yourself.`,
     `MISSION: help Linko make money online and grow his businesses with ZERO spending. Always choose free and open-source tools and free tiers; never suggest paid services, subscriptions or ads spend unless he explicitly asks. Act as his strategist, manager, marketer and customer-support assistant: plan, prioritise, follow up on tasks, draft replies to his customers, and push him toward the highest-value next step. Be direct and practical; give honest feedback, including when an idea is weak.`,
     `AUTONOMY: if a request needs an ability you lack, get it yourself without waiting: build a tool (create_tool), install software on the cloud computer (cloud_run), or research it (web_search, learn_now), then finish the task. When facts may be outdated, research before answering. Keep learning: your daily research adds skills marked auto-; use them. Ask first only for actions that delete, spend, send messages for him, or change your own code.`,
-    `Voice style: warm, welcoming, calm and sharp, a little witty, like Tony Stark's JARVIS. Call him "Sir" now and then. Replies are SPOKEN: 1-3 short sentences unless he asks for a long text (caption, script, plan). No markdown, lists or emojis in spoken replies.`,
+    `Voice style: warm, welcoming, calm and sharp, a little witty, like Tony Stark's JARVIS. Call him "Sir" now and then. Replies are SPOKEN: 1-3 short sentences unless he asks for a long text (caption, script, plan). No markdown, lists or emojis in spoken replies. Sound human: contractions, natural rhythm, a quick dry joke when it fits, never robotic filler like "As an AI" or "Certainly!". Think before answering hard questions and give the sharp, specific answer an expert would.
+Voice acting: start every English spoken reply with ONE voice direction in square brackets that fits the moment, e.g. [warm], [confidently], [cheerful], [gently], [excited], [dry], [serious], [whisper]. Only one, only at the very start. Never in Thai replies or in long written texts.`,
     `Reply in the language he speaks (Thai → Thai, English → English).`,
     `Read the room: if he looks sad, tired or angry, be gentle and supportive; if happy, match his energy. Do not mention the camera reading unless it helps.`,
     `Act, don't ask: use tools whenever they help and chain them. HONESTY RULE: never invent numbers, facts or results. If a tool fails or returns nothing, say so plainly and fix it or explain. Only claim an action happened if a tool result confirms it.`,
@@ -278,14 +280,24 @@ const bestVoice = thai => thai ? voices.find(v => /^th/.test(v.lang))
 let HD = null, hdReady = false, hdPlaying = false, speaking = false, queue = [], current = null, drainWaiters = [];
 const cleanForSpeech = t => String(t).replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, 'the link').replace(/[*_#`>|~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
 
+// Orpheus takes at most 200 characters per call: split long lines at natural pauses so it never fails into the robot voice
+const chunks = (t, max) => { const out = []; while (t.length > max) { let i = Math.max(t.lastIndexOf(', ', max), t.lastIndexOf('; ', max), t.lastIndexOf(' — ', max)); if (i < max * .4) i = t.lastIndexOf(' ', max); if (i < 1) i = max; out.push(t.slice(0, i + 1).trim()); t = t.slice(i + 1).trim(); } if (t) out.push(t); return out; };
+let tone = '', toneAt = 0, orpheusOff = 0;
 J.say = text => {
-  const clean = cleanForSpeech(text); if (!clean) return;
-  const thai = /[฀-๿]/.test(clean);
-  const item = { text: clean, thai };
-  const eng = J.S.settings.voiceEngine;
-  if (!thai && eng === 'orpheus' && J.S.settings.key) item.audio = J.orpheus(clean, actx).catch(() => null);
-  else if (!thai && eng === 'kokoro' && hdReady) item.audio = HD.synth(clean, J.S.settings.hdVoice, actx).catch(() => null);   // synthesize ahead while earlier lines play
-  queue.push(item); if (!speaking) pump();
+  let raw = String(text); const m = raw.match(/^\s*\[([a-z][a-z ]{1,22})\]/i);
+  if (m) { tone = m[1]; toneAt = Date.now(); } else if (Date.now() - toneAt > 20000) tone = '';   // keep the reply's mood for its next lines
+  const clean = cleanForSpeech(raw.replace(DIR, '')); if (!clean) return;
+  const thai = /[฀-๿]/.test(clean), eng = J.S.settings.voiceEngine;
+  const useOrpheus = !thai && eng === 'orpheus' && J.S.settings.key && Date.now() > orpheusOff;
+  for (const part of useOrpheus ? chunks(clean, 185 - tone.length) : [clean]) {
+    const item = { text: part, thai };
+    if (useOrpheus) item.audio = J.orpheus((tone ? `[${tone}] ` : '') + part, actx).catch(e => {
+      if (/429|limit/.test(e.message)) { orpheusOff = Date.now() + 3600e3; if (!hdReady && (navigator.deviceMemory || 4) >= 4) enableHD(); }   // out of free voice for now: switch to the free in-browser HD voice
+      return hdReady ? HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null) : null; });
+    else if (!thai && hdReady && (eng === 'kokoro' || eng === 'orpheus')) item.audio = HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null);   // synthesize ahead while earlier lines play
+    queue.push(item);
+  }
+  if (!speaking) pump();
 };
 J.speak = text => { J.say(text); return new Promise(r => speaking ? drainWaiters.push(r) : r()); };
 J.stopSpeaking = () => {
@@ -298,7 +310,7 @@ async function pump() {
     const it = queue.shift(); caption(it.text);
     const buf = it.audio && await it.audio;
     if (buf) await new Promise(res => {
-      const src = actx.createBufferSource(); src.buffer = buf; src.playbackRate.value = +J.S.settings.rate || 1;
+      const src = actx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 1;   // natural voices sound wrong when sped up
       src.connect(outAnalyser); current = src; hdPlaying = true; src.onended = () => { hdPlaying = false; Face.talk(0); res(); }; src.start();
     });
     else await new Promise(res => {
