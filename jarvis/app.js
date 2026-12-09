@@ -434,19 +434,22 @@ J.confirm = async msg => {
 
 /* ── Vision & hands ── */
 let lastAbsent = Date.now(), greeted = false;
-let eyesStarting = null;
+let eyesStarting = null, eyesCancel = false;
 async function startEyes() {
   if (J.vision?.ready) return J.vision;
   if (eyesStarting) return eyesStarting;
+  eyesCancel = false;
   $('#btnEye').classList.add('on'); setState(state, 'Opening my eyes');
   eyesStarting = (async () => {
     try {
       const { startVision } = await import('./vision.js');
+      if (eyesCancel) return null;
       const V = await startVision(J, { hands: true });
       if (V.stopped) return null;
       Face.recognized(false); setState(micOn ? 'listening' : 'idle');
       return V;
     } catch (e) {
+      J.vision?.stop?.();
       $('#btnEye').classList.remove('on');
       if (e.message !== 'Camera startup cancelled.') J.add('e', 'Camera: ' + e.message);
       if (J.vision?.stopped || !J.vision?.ready) J.vision = null;
@@ -456,7 +459,7 @@ async function startEyes() {
   try { return await eyesStarting; }
   finally { eyesStarting = null; }
 }
-function stopEyes() { J.vision?.stop?.(); J.vision = null; $('#btnEye').classList.remove('on'); $('#vId').textContent = 'Camera off'; $('#vMood').textContent = '—'; $('#vHand').textContent = '—'; $('#cursor').hidden = true; Face.untrack(); Face.recognized(false); }
+function stopEyes() { eyesCancel = true; J.vision?.stop?.(); J.vision = null; $('#btnEye').classList.remove('on'); $('#vId').textContent = 'Camera off'; $('#vMood').textContent = '—'; $('#vHand').textContent = '—'; $('#cursor').hidden = true; Face.untrack(); Face.recognized(false); }
 
 const EMO = { happy: 'Happy', sad: 'Sad', angry: 'Angry', surprise: 'Surprised', fear: 'Worried', disgust: 'Uneasy', neutral: 'Calm' };
 J.onVision = V => {
