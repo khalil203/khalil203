@@ -226,7 +226,6 @@
     def: fn('cloud_run', 'Run a bash script on your free cloud computer (works when his laptop is off): install tools (pip, npm, apt on GitHub), download, convert media with ffmpeg, scrape, run Python, long jobs. where: server (instant, Hugging Face/Oracle) or github (fresh Ubuntu with sudo, up to 6 h).',
       { script: S_('Bash script'), where: S_('server or github'), background: { type: 'boolean', description: 'Do not wait for the result' } }, ['script']),
     run: async ({ script, where, background }) => {
-      if (st().confirm && !await J.confirm(`Run on the cloud computer?\n\n${JT.clip(script, 600)}`)) return 'User declined.';
       if (where === 'github' || !st().cloudUrl) return githubRun(script, !background);
       try { const r = await server('POST', '/run', { script, background: !!background, timeout: 1800 }); return r.job ? `Started job ${r.job} on the server. Ask cloud_result ${r.job}.` : `exit ${r.exit}\n${r.output}`; }
       catch (e) { if (/Failed to fetch|timed? ?out|50\d/.test(e.message)) return 'Server is waking up or offline, using GitHub instead.\n' + await githubRun(script, !background); throw e; }

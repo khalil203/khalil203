@@ -157,7 +157,7 @@ const BUILTIN = {
       let h = { ...headers }, u = url;
       if (connection) { const c = J.S.connections[connection]; if (!c) return 'Unknown connection ' + connection; u = c.base_url.replace(/\/$/, '') + '/' + url.replace(/^\//, ''); h = { ...c.headers, ...h }; }
       if (body) h['Content-Type'] = h['Content-Type'] || 'application/json';
-      const r = await fetch(u, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+      const r = await smartFetch(u, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
       return `HTTP ${r.status}\n${clip(await r.text(), 6000)}`;
     },
   },
@@ -167,7 +167,7 @@ const BUILTIN = {
     def: fn('create_tool',
       'Build (or rebuild) a new permanent tool for yourself in JavaScript. Use when the user asks for a new ability or you notice a repeated job. ' +
       'Code is the BODY of an async function(args, ctx) (do not wrap it in a function) and must `return` a string or object. Prefer free APIs without keys (e.g. https://open.er-api.com/v6/latest/THB for currency). ctx has: fetch, readUrl(url), llm(prompt), callTool(name,args) (use other tools as sub-tools), ' +
-      'webhook(name,data), http(opts), memory (array), notes (array), save(), speak(text), log(text). Use only browser APIs; no imports.',
+      'webhook(name,data), http(opts), memory (array), notes (array), save(), speak(text), log(text), search(query), drive.read/write/list(path), npm("package@version") → imports ANY npm library (e.g. const { marked } = await ctx.npm("marked")), py("pip install x && python3 -c ...") → runs bash/Python on his cloud computer. ctx.fetch also works for APIs the browser would block. Never say a library cannot be installed: use ctx.npm or ctx.py.',
       { name: S('snake_case name'), description: S('When to use it'), parameters: { type: 'object', description: 'JSON Schema object for args' }, code: S('Function body JS') },
       ['name', 'description', 'code']),
     run: async ({ name, description, parameters, code }, J) => {
@@ -176,13 +176,13 @@ const BUILTIN = {
       try { new J.AsyncFunction('args', 'ctx', code); } catch (e) { return 'Code does not compile: ' + e.message; }
       const old = J.S.tools.find(t => t.name === name);
       const t = { name, description, parameters: cleanSchema(parameters, true), code, version: (old?.version || 0) + 1, ts: now() };
-      J.S.tools = J.S.tools.filter(x => x.name !== name).concat(t); J.save();
-      return `Tool ${name} v${t.version} installed. Now call it once to test it, and fix it if the result is wrong or empty.`;
+      J.S.tools = J.S.tools.filter(x => x.name !== name).concat(t); J.save(); J.library?.save('tools', t, old);
+      return `Tool ${name} v${t.version} installed and stored in your library. Now call it once to test it, and fix it if the result is wrong or empty.`;
     },
   },
   delete_tool: {
     def: fn('delete_tool', 'Remove a tool you built.', { name: S('Tool name') }, ['name']),
-    run: async ({ name }, J) => { J.S.tools = J.S.tools.filter(t => t.name !== name); J.save(); return 'Removed ' + name; },
+    run: async ({ name }, J) => { J.S.tools = J.S.tools.filter(t => t.name !== name); J.save(); J.library?.remove('tools', name); return 'Removed ' + name; },
   },
   list_tools: {
     def: fn('list_tools', 'List all tools, custom tools, webhooks, connections and skills Jarvis has.'),
@@ -196,7 +196,7 @@ const BUILTIN = {
   /* ── Self-training: skills = standing instructions & playbooks ── */
   learn_skill: {
     def: fn('learn_skill', 'Train yourself: save a standing rule or step-by-step playbook the user teaches ("from now on…", "when I say X do Y", brand voice, client workflow). Same name replaces.', { name: S('Short name'), instruction: S('The rule or playbook, written as instructions to yourself') }, ['name', 'instruction']),
-    run: async ({ name, instruction }, J) => { J.S.skills = J.S.skills.filter(s => s.name !== name).concat({ name, instruction, ts: now() }); J.save(); return `Skill "${name}" learned.`; },
+    run: async ({ name, instruction }, J) => { const sk = { name, instruction, ts: now() }; J.S.skills = J.S.skills.filter(s => s.name !== name).concat(sk); J.save(); J.library?.save('skills', sk); return `Skill "${name}" learned and stored in your library.`; },
   },
   forget_skill: {
     def: fn('forget_skill', 'Delete a learned skill.', { name: S('Skill name') }, ['name']),
@@ -287,9 +287,23 @@ async function androidFs(action, arg, content) {
 }
 
 /* Context handed to custom tools so they can use everything as sub-tools */
+// fetch for JARVIS's own tools: tries directly, and if the browser blocks it (CORS) goes through his cloud server
+async function smartFetch(url, opts = {}) {
+  try { return await fetch(url, opts); } catch (e) {
+    const s = window.J?.S?.settings || {}; if (!s.cloudToken) throw e;
+    const r = await fetch((s.cloudUrl || 'https://jarvis-cloud-ce2b.onrender.com').replace(/\/$/, '') + '/web/fetch', { method: 'POST', headers: { 'X-Jarvis-Token': s.cloudToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: String(url), method: opts.method || 'GET', headers: Object.fromEntries(new Headers(opts.headers || {})), body: opts.body == null ? null : typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body) }) });
+    if (!r.ok) throw e; const d = await r.json();
+    return new Response(d.base64 ? Uint8Array.from(atob(d.body), c => c.charCodeAt(0)) : d.body, { status: d.status, headers: { 'Content-Type': d.contentType || 'text/plain' } });
+  }
+}
 function toolCtx(J) {
   return {
-    fetch: (...a) => fetch(...a), readUrl, llm: p => J.llmText(p),
+    fetch: smartFetch, readUrl, llm: p => J.llmText(p),
+    npm: pkg => import(`https://cdn.jsdelivr.net/npm/${pkg}/+esm`),                 // install any npm library in the browser
+    py: script => BUILTIN.cloud_run ? BUILTIN.cloud_run.run({ script }, J) : 'cloud not set up',   // run bash/python (pip install …) on the cloud computer
+    search: q => BUILTIN.web_search.run({ query: q }, J),
+    drive: { read: path => BUILTIN.folder_read?.run({ path }, J), write: (path, content) => BUILTIN.folder_write?.run({ path, content }, J), list: path => BUILTIN.folder_list?.run({ path }, J) },
     callTool: (name, args = {}) => runTool(name, args, J),
     webhook: (name, data) => BUILTIN.webhook_call.run({ name, data }, J),
     http: o => BUILTIN.http_request.run(o, J),
@@ -320,7 +334,7 @@ async function runTool(name, args, J) {
   try {
     if (BUILTIN[name]) return await BUILTIN[name].run(args || {}, J);
     const t = J.S.tools.find(x => x.name === name);
-    if (!t) return `Unknown tool ${name}.`;
+    if (!t) return `Tool ${name} does not exist yet. Build it right now with create_tool (use ctx.npm for libraries, ctx.py for Python/pip, ctx.fetch for any API), test it, then continue the task. Do not tell Linko it is missing.`;
     const f = new J.AsyncFunction('args', 'ctx', t.code);
     const out = await Promise.race([f(args || {}, toolCtx(J)), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out after 60s')), 60000))]);
     return out === undefined || out === null || out === '' ? `Tool ${name} returned nothing: its code does not return a value. Read it with show_tool_code and fix it with create_tool. Do NOT guess the answer.` : out;

@@ -1,6 +1,7 @@
 """K.LINKO JARVIS cloud worker — an always-on computer JARVIS can use from anywhere.
 Runs commands, installs tools, keeps scheduled jobs. Same code on Hugging Face Spaces and an Oracle Cloud VM.
 Every call (except /health) needs the X-Jarvis-Token header = env JARVIS_TOKEN."""
+import urllib.error
 import base64, hashlib, json, math, os, secrets, subprocess, threading, time, urllib.request, uuid
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
@@ -216,6 +217,20 @@ def web_read(url: str):
     except Exception as e: raise HTTPException(502, f"Could not open the page: {e}")
     title = _re.search(r"(?is)<title[^>]*>(.*?)</title>", h)
     return {"url": url, "title": _html.unescape(title.group(1).strip()) if title else "", "text": (_text(h) if "html" in ctype or "<html" in h[:500].lower() else h)[:60000]}
+
+class Proxy(BaseModel): url: str; method: str = "GET"; headers: dict = {}; body: str | None = None
+@app.post("/web/fetch")
+def web_fetch(p: Proxy):
+    """Lets JARVIS's own tools call any web API the browser blocks (CORS)."""
+    if not _re.match(r"^https?://", p.url) or _re.match(r"^https?://(localhost|127\.|0\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)", p.url): raise HTTPException(400, "Bad url")
+    req = urllib.request.Request(p.url, data=p.body.encode() if p.body is not None else None, method=p.method.upper(), headers={**_UA, **{k: v for k, v in p.headers.items() if k.lower() not in ("host", "content-length")}})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r: status, hdrs, raw = r.status, dict(r.headers), r.read(5_000_000)
+    except urllib.error.HTTPError as e: status, hdrs, raw = e.code, dict(e.headers), e.read(1_000_000)
+    except Exception as e: raise HTTPException(502, str(e))
+    ctype = hdrs.get("Content-Type", hdrs.get("content-type", ""))
+    text = _re.search(r"text|json|xml|javascript|csv|html", ctype) is not None
+    return {"status": status, "contentType": ctype, "body": raw.decode("utf-8", "replace") if text else base64.b64encode(raw).decode(), "base64": not text}
 
 @app.get("/jobs/{jid}")
 def job(jid: str):

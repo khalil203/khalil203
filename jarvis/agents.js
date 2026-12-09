@@ -62,13 +62,47 @@
       const bad = risky(t); if (bad) return `Not installed: "${p.name}" contains risky instructions (${bad.source.slice(0, 40)}…). ClawHub has had malicious skills, so I block these.`;
       J.S.skillLib = (J.S.skillLib || []).filter(s => s.name !== p.name).concat({ name: p.name, desc: p.desc.slice(0, 220), url: raw, src: raw.split('/').slice(3, 5).join('/'), lic: 'see source' });
       try { localStorage.setItem('jarvis.skill.' + p.name, t.slice(0, 40000)); } catch {}
-      J.markVaultDirty?.(); J.save(); return `Installed skill "${p.name}". I'll use it when it fits.`;
+      J.markVaultDirty?.(); J.save(); J.library?.save('skillLib', J.S.skillLib.find(s => s.name === p.name)); return `Installed skill "${p.name}". I'll use it when it fits.`;
     },
   };
   B.skill_list = {
     def: fn('skill_list', 'Count and list your installed skills by area.', {}),
     run: async () => { const by = {}; lib().forEach(s => (by[s.cat || 'installed'] ||= []).push(s.name)); return `${lib().length} skills.\n` + Object.entries(by).map(([k, v]) => `${k}: ${v.join(', ')}`).join('\n'); },
   };
+
+  /* ── Library: every tool and skill JARVIS owns, stored as files in his Drive (JARVIS-Library) —
+       his own database: on every device, survives reinstalls, old versions kept in .versions for rollback ── */
+  const LIB = 'JARVIS-Library', KINDS = ['tools', 'skills', 'skillLib'], key = { tools: 'tools', skills: 'skills', skillLib: 'skillLib' };
+  const fname = n => String(n).replace(/[^\w.-]+/g, '_').slice(0, 60) + '.json';
+  J.library = {
+    async save(kind, item, old) {
+      if (!item?.name || !B.folder_write) return;
+      try {
+        if (old) await B.folder_write.run({ folder: 'Drive', path: `${LIB}/${kind}/.versions/${fname(old.name + '-v' + (old.version || 0)).replace('.json', '')}.json`, content: JSON.stringify(old, null, 2) }, J);
+        await B.folder_write.run({ folder: 'Drive', path: `${LIB}/${kind}/${fname(item.name)}`, content: JSON.stringify(item, null, 2) }, J);
+      } catch (e) { J.hudLog?.('err', 'library save: ' + e.message); }
+    },
+    async remove(kind, name) { try { await (await J.folderDir('Drive', `${LIB}/${kind}`)).removeEntry(fname(name)); } catch {} },
+    async load() {
+      if (!J.folderDir) return; let got = 0, up = 0;
+      for (const kind of KINDS) {
+        J.S[key[kind]] ||= []; const seen = new Set();
+        let dir = null; try { dir = await J.folderDir('Drive', `${LIB}/${kind}`); } catch {}
+        if (dir) for await (const [n, h] of dir.entries()) {
+          if (h.kind !== 'file' || !n.endsWith('.json')) continue;
+          try {
+            const it = JSON.parse(await (await (await dir.getFileHandle(n)).getFile()).text()); if (!it?.name) continue; seen.add(it.name);
+            const mine = J.S[key[kind]].find(x => x.name === it.name);
+            if (!mine || (it.version || 0) > (mine.version || 0) || (it.ts || 0) > (mine.ts || 0)) { J.S[key[kind]] = J.S[key[kind]].filter(x => x.name !== it.name).concat(it); got++; }
+          } catch {}
+        }
+        for (const it of J.S[key[kind]]) if (!seen.has(it.name) && !it.auto) { await this.save(kind, it); up++; }   // first run: put everything into the library
+      }
+      if (got) J.save(); J.hudLog?.('sys', `library: ${got} loaded, ${up} stored`); return { got, up };
+    },
+  };
+  (J.wakeHooks ||= []).push(() => setTimeout(() => J.library.load(), 8000));
+  B.library_sync = { def: fn('library_sync', 'Sync your tool and skill library (Drive/JARVIS-Library, your own database) with this device now.', {}), run: async () => { const r = await J.library.load(); return r ? `Library synced: ${r.got} updated from the library, ${r.up} saved to it.` : 'Library not ready.'; } };
 
   /* ── AI council: every connected model answers, the best answer is merged ── */
   async function askOne(p, model, messages) {
