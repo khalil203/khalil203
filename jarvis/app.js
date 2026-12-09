@@ -434,15 +434,27 @@ J.confirm = async msg => {
 
 /* ── Vision & hands ── */
 let lastAbsent = Date.now(), greeted = false;
+let eyesStarting = null;
 async function startEyes() {
   if (J.vision?.ready) return J.vision;
+  if (eyesStarting) return eyesStarting;
   $('#btnEye').classList.add('on'); setState(state, 'Opening my eyes');
-  try {
-    const { startVision } = await import('./vision.js');
-    J.vision = await startVision(J, { hands: true });
-    Face.recognized(false); setState(micOn ? 'listening' : 'idle');
-    return J.vision;
-  } catch (e) { $('#btnEye').classList.remove('on'); J.add('e', 'Camera: ' + e.message); J.vision = null; }
+  eyesStarting = (async () => {
+    try {
+      const { startVision } = await import('./vision.js');
+      const V = await startVision(J, { hands: true });
+      if (V.stopped) return null;
+      Face.recognized(false); setState(micOn ? 'listening' : 'idle');
+      return V;
+    } catch (e) {
+      $('#btnEye').classList.remove('on');
+      if (e.message !== 'Camera startup cancelled.') J.add('e', 'Camera: ' + e.message);
+      if (J.vision?.stopped || !J.vision?.ready) J.vision = null;
+      return null;
+    }
+  })();
+  try { return await eyesStarting; }
+  finally { eyesStarting = null; }
 }
 function stopEyes() { J.vision?.stop?.(); J.vision = null; $('#btnEye').classList.remove('on'); $('#vId').textContent = 'Camera off'; $('#vMood').textContent = '—'; $('#vHand').textContent = '—'; $('#cursor').hidden = true; Face.untrack(); Face.recognized(false); }
 
@@ -460,9 +472,17 @@ J.onPresence = present => {
 };
 J.learnFace = async name => {
   const V = J.vision || await startEyes(); if (!V) return 'I cannot open the camera.';
-  Face.scan(true); setState('thinking', 'Scanning face'); await J.speak('Hold still and look at me.');
-  const r = await V.enroll(name, n => setState('thinking', `Scanning face ${n}/6`));
-  Face.scan(false); setState(micOn ? 'listening' : 'idle'); if (!J.S.settings.owner) J.S.settings.owner = name; J.markVaultDirty?.(); J.save(); renderFaces(); return r;
+  Face.scan(true); setState('thinking', 'Scanning face');
+  try {
+    await J.speak('Hold still and look at me.');
+    const result = await V.enroll(name, n => setState('thinking', `Scanning face ${n}/6`));
+    if (!String(result).startsWith('Face learned for ')) return result;
+    if (!J.S.settings.owner) J.S.settings.owner = name;
+    J.markVaultDirty?.(); J.save(); renderFaces();
+    return result;
+  } finally {
+    Face.scan(false); setState(micOn ? 'listening' : 'idle');
+  }
 };
 
 let pinchWas = false, gestureNow = 'None', gestureSince = 0, gestureFired = false;
