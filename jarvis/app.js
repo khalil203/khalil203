@@ -75,6 +75,7 @@ Voice acting: start every English spoken reply with ONE voice direction in squar
     S.settings.ghToken ? `Self-upgrade: you can improve your own app. Workflow: self_read_file with find= to locate code → self_patch_file with a small exact edit → say it will be live in about a minute → reload_app when he agrees. Never rewrite whole files. If something breaks, self_undo_last_change.` : '',
     S.lastBriefing ? `Latest thing you learned (${S.lastLearned}): ${S.lastBriefing}` : '',
     `Now: ${new Date().toString()}. ${seen} Laptop bridge: ${bridgeOk ? 'linked' : 'NOT CONNECTED. You have NO laptop access right now. If asked, say it is not connected and that he must run jarvis_bridge.py on the laptop'}.`,
+    `DEVICES: you are running on "${J.deviceName?.() || 'this device'}". Control this device with pc_command and his other computers/phones with device_list + device_command (through his cloud). Folders he connected: folder_* tools.`,
     `TEAM & SKILLS: for big jobs (campaigns, business plans, competitor research, launches, multi-part content) use team_run: a Commander with specialist agents. Your skill library holds ${(S.skillLib || []).length + 150}+ free playbooks (Hermes Agent, OpenClaw-style, Anthropic); load one with use_skill when it fits the job, find more with skill_search, add new ones from a link with skill_install.`,
     J.skillHints?.(query) ? `\n# Skill library (load with use_skill if useful)\n${J.skillHints(query)}` : '',
     skills.length ? `\n# Learned skills (follow these)\n${skills.map(s => `- ${s.name}: ${s.instruction}`).join('\n')}` : '',
@@ -174,7 +175,7 @@ const TOOL_GROUPS = [
   [/build|tool|create|fix|improve|make (me )?a|สร้าง|เครื่องมือ/i, ['create_tool', 'delete_tool', 'show_tool_code']],
   [/learn|from now on|always|never|whenever|skill|rule|when i say|จำไว้|ทุกครั้ง/i, ['learn_skill', 'forget_skill']],
   [/face|camera|look|see|wearing|holding|photo|picture|กล้อง|หน้า|ดู|ใส่/i, ['learn_face', 'forget_face', 'look_with_camera']],
-  [/laptop|computer|\bpc\b|\bmac\b|file|folder|document|download|desktop|run |open|app|terminal|clipboard|copy|ไฟล์|โฟลเดอร์|คอม|เปิด/i, ['pc_command', 'folder_list', 'folder_read', 'folder_write', 'folder_search', 'copy_text']],
+  [/laptop|computer|\bpc\b|\bmac\b|windows|phone|device|file|folder|document|download|desktop|run |open|app|terminal|clipboard|copy|ไฟล์|โฟลเดอร์|คอม|เปิด|มือถือ/i, ['pc_command', 'device_list', 'device_command', 'folder_list', 'folder_read', 'folder_write', 'folder_search', 'copy_text']],
   [/github|repo|commit|issue|upgrade|update yourself|your (own )?code|yourself|undo|reload|อัปเกรด/i, ['github', 'self_list_files', 'self_read_file', 'self_patch_file', 'self_write_file', 'self_undo_last_change', 'reload_app']],
 ];
 const CORE_TOOLS = ['get_datetime', 'get_weather', 'web_search', 'read_webpage', 'remember', 'recall', 'note_save', 'task_add', 'task_list', 'task_done', 'set_reminder', 'see_user', 'express', 'open_url', 'ask_ai', 'use_skill', 'all_tools'];

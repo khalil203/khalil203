@@ -227,7 +227,8 @@ const BUILTIN = {
     def: fn('pc_command',
       'Control the computer or phone JARVIS runs on (desktop app, Android app or bridge). actions: run (shell command, computers only), open (app, file or URL), read_file, write_file (arg=path, content=full new text: use it to edit files), delete (moves to JARVIS-Trash, recoverable), move / copy (arg=from, content=to), mkdir, search (arg=folder, content=part of name), list_dir, info, clipboard_get, clipboard_set.',
       { action: S('run|open|read_file|write_file|delete|move|copy|mkdir|search|list_dir|info|clipboard_get|clipboard_set'), arg: S('Command, path or URL'), content: S('Text for write_file/clipboard_set') }, ['action']),
-    run: async ({ action, arg = '', content = '' }, J) => {
+    run: async ({ action, arg = '', content = '', _relayed }, J) => {
+      if (_relayed) J = { ...J, S: { ...J.S, settings: { ...J.S.settings, confirm: false } } };   // already confirmed on the device that sent it
       if (window.Capacitor?.isNativePlatform?.()) {          // JARVIS Android app: phone storage
         if (J.S.settings.confirm && ['write_file', 'delete', 'move'].includes(action) && !await J.confirm(`On this phone: ${action} ${arg}${content && action !== 'write_file' ? ' → ' + content : ''}?`)) return 'User declined.';
         return androidFs(action, arg, content);

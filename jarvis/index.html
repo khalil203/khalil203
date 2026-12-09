@@ -14,12 +14,12 @@
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://api.groq.com" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=51">
+<link rel="stylesheet" href="style.css?v=52">
 </head>
 <body>
 <script>
 /* Force upgrade: if a newer JARVIS is published, clear old copies and reload it (checked on open and every 10 minutes). */
-window.APP_V = '51';
+window.APP_V = '52';
 window.checkUpdate = async (quiet) => {
   try {
     const d = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
@@ -234,15 +234,16 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=51"></script>
-<script src="tools.js?v=51"></script>
-<script src="app.js?v=51"></script>
-<script src="ext.js?v=51"></script>
-<script src="files.js?v=51"></script>
-<script src="cloud.js?v=51"></script>
-<script src="builtin.js?v=51"></script>
-<script src="learn.js?v=51"></script>
-<script src="agents.js?v=51"></script>
-<script src="lock.js?v=51"></script>
+<script src="core.js?v=52"></script>
+<script src="tools.js?v=52"></script>
+<script src="app.js?v=52"></script>
+<script src="ext.js?v=52"></script>
+<script src="files.js?v=52"></script>
+<script src="cloud.js?v=52"></script>
+<script src="builtin.js?v=52"></script>
+<script src="learn.js?v=52"></script>
+<script src="agents.js?v=52"></script>
+<script src="devices.js?v=52"></script>
+<script src="lock.js?v=52"></script>
 </body>
 </html>

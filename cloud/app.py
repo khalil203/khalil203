@@ -132,6 +132,45 @@ def run(r: Run):
     threading.Thread(target=go, daemon=True).start()
     return {"job": jid, "status": "running"}
 
+# ── Device relay: control any linked computer or phone from any other device.
+# A device with local control (desktop app, Android app) waits here for commands; any JARVIS can send it one.
+_devices, _queues, _results, _relay_cv = {}, {}, {}, threading.Condition()
+class Hello(BaseModel): device: str; platform: str = ""
+class Cmd(BaseModel): device: str; action: str; arg: str = ""; content: str = ""
+class Result(BaseModel): id: str; out: str
+
+@app.post("/relay/hello")
+def relay_hello(h: Hello):
+    _devices[h.device[:40]] = {"platform": h.platform[:60], "seen": time.time()}; return {"ok": True}
+
+@app.get("/relay/devices")
+def relay_devices():
+    t = time.time(); return [{"device": d, "platform": v["platform"], "online": t - v["seen"] < 90} for d, v in _devices.items() if t - v["seen"] < 7 * 86400]
+
+@app.get("/relay/next")
+def relay_next(device: str, wait: int = 25):
+    device = device[:40]; _devices.setdefault(device, {"platform": "", "seen": 0})["seen"] = time.time(); end = time.time() + min(wait, 25)
+    with _relay_cv:
+        while not _queues.get(device) and time.time() < end: _relay_cv.wait(end - time.time())
+        return _queues[device].pop(0) if _queues.get(device) else {}
+
+@app.post("/relay/result")
+def relay_result(r: Result):
+    with _relay_cv: _results[r.id] = r.out[:20000]; _relay_cv.notify_all()
+    return {"ok": True}
+
+@app.post("/relay/cmd")
+def relay_cmd(c: Cmd):
+    d = _devices.get(c.device[:40])
+    if not d or time.time() - d["seen"] > 90: raise HTTPException(404, f"{c.device} is offline. Open JARVIS on it (desktop or Android app).")
+    cid = uuid.uuid4().hex[:10]; end = time.time() + 75
+    with _relay_cv:
+        _queues.setdefault(c.device[:40], []).append({"id": cid, "action": c.action, "arg": c.arg, "content": c.content}); _relay_cv.notify_all()
+        while cid not in _results and time.time() < end: _relay_cv.wait(end - time.time())
+        out = _results.pop(cid, None)
+    if out is None: raise HTTPException(504, f"{c.device} did not answer in time.")
+    return {"out": out}
+
 @app.get("/jobs/{jid}")
 def job(jid: str):
     if jid not in state["jobs"]: raise HTTPException(404, "no such job")

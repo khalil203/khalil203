@@ -145,3 +145,6 @@ main{grid-area:mid;display:flex;flex-direction:column;align-items:center;justify
 .quick{display:flex;gap:8px;overflow-x:auto;padding:0 14px 4px;scrollbar-width:none}.quick::-webkit-scrollbar{display:none}
 .quick button{flex:none;font-size:15px;padding:6px 12px;border-radius:16px;white-space:nowrap}
 
+.chooser{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:#000a}
+.chooser .card{display:grid;gap:8px;min-width:260px;max-width:90vw;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--void)}
+.chooser button{padding:12px 14px;border:1px solid var(--line);border-radius:10px;color:var(--white);text-align:left;font-size:16px}

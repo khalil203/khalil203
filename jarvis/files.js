@@ -1,4 +1,4 @@
-/* K.LINKO JARVIS — install button + folder access (File System Access API, Chrome/Edge desktop). */
+/* K.LINKO JARVIS — install button + folder access on every device. */
 'use strict';
 (() => {
   const $ = s => document.querySelector(s), B = JT.BUILTIN, S_ = d => ({ type: 'string', description: d });
@@ -25,23 +25,77 @@
   desk.hidden = /Android|iPhone|iPad/.test(navigator.userAgent) || /Electron/.test(navigator.userAgent);
   desk.onclick = () => open('https://github.com/khalil203/khalil203/releases/tag/jarvis-desktop', '_blank');
 
-  /* ── Folders ── */
-  const canFolders = 'showDirectoryPicker' in window;
+  /* ── Folders: works on every device ──
+     Chrome/Edge/desktop app: real folder access (read + write).
+     Android app: folders in phone storage (read + write).
+     Other browsers (Safari, Firefox, phones): the folder is loaded for reading; saved files download. */
+  const canFolders = 'showDirectoryPicker' in window, native = () => !!window.Capacitor?.isNativePlatform?.();
   const dbp = new Promise((res, rej) => { const r = indexedDB.open('jarvis-folders', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const idb = async (mode, fnc) => { const db = await dbp; return new Promise((res, rej) => { const t = db.transaction('h', mode), q = fnc(t.objectStore('h')); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); }); };
   const folders = {};
-  idb('readonly', s => s.getAll()).then(() => idb('readonly', s => s.getAllKeys())).then(async keys => {
+  const granted = async () => 'granted';
+
+  // Android phone storage, wrapped to look like a browser folder
+  function phoneDir(path, name) {
+    const F = window.Capacitor.Plugins.Filesystem, D = 'EXTERNAL_STORAGE', full = n => (path ? path + '/' : '') + n;
+    return { kind: 'directory', name, phone: path, queryPermission: granted, requestPermission: granted,
+      async getDirectoryHandle(n, o = {}) { if (o.create) await F.mkdir({ path: full(n), directory: D, recursive: true }).catch(() => {}); else await F.stat({ path: full(n), directory: D }); return phoneDir(full(n), n); },
+      async getFileHandle(n, o = {}) { const p = full(n); if (!o.create) await F.stat({ path: p, directory: D });
+        return { kind: 'file', name: n,
+          getFile: async () => { const st = await F.stat({ path: p, directory: D }); return { name: n, size: st.size, text: async () => (await F.readFile({ path: p, directory: D, encoding: 'utf8' })).data }; },
+          createWritable: async () => { let buf = ''; return { write: async t => { buf += t; }, close: () => F.writeFile({ path: p, data: buf, directory: D, encoding: 'utf8', recursive: true }) }; } }; },
+      async *entries() { for (const f of (await F.readdir({ path, directory: D })).files) yield [f.name, f.type === 'directory' ? phoneDir(full(f.name), f.name) : { kind: 'file', name: f.name }]; } };
+  }
+  // a folder picked in a browser without folder access: read from memory, saving downloads the file
+  function memDir(name, node) {
+    return { kind: 'directory', name, mem: true, queryPermission: granted, requestPermission: granted,
+      async getDirectoryHandle(n, o = {}) { let c = node.get(n); if (!c && o.create) node.set(n, c = new Map()); if (!(c instanceof Map)) throw new Error('No folder ' + n); return memDir(n, c); },
+      async getFileHandle(n, o = {}) { let f = node.get(n); if (!f && !o.create) throw new Error('No file ' + n);
+        return { kind: 'file', name: n, getFile: async () => node.get(n) || new File([''], n),
+          createWritable: async () => { const parts = []; return { write: async t => { parts.push(t); }, close: async () => { const nf = new File(parts, n); node.set(n, nf); const a = document.createElement('a'); a.href = URL.createObjectURL(nf); a.download = n; a.click(); } }; } }; },
+      async *entries() { for (const [n, v] of node) yield [n, v instanceof Map ? memDir(n, v) : { kind: 'file', name: n }]; } };
+  }
+  const pickInput = () => new Promise(res => {
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.setAttribute('webkitdirectory', ''); i.style.display = 'none';
+    i.onchange = () => res([...i.files]); document.body.append(i); i.click(); setTimeout(() => i.remove(), 60000);
+  });
+  const PHONE_DIRS = ['Download', 'Documents', 'DCIM', 'Pictures', 'Movies', 'Music', ''];
+  const choose = (title, items) => new Promise(res => {            // a small chooser sheet
+    const w = document.createElement('div'); w.className = 'chooser';
+    w.innerHTML = `<div class="card"><b>${title}</b>${items.map((t, i) => `<button data-i="${i}">${t || 'Whole phone storage'}</button>`).join('')}<button data-i="-1">Cancel</button></div>`;
+    w.onclick = e => { const i = e.target.dataset?.i; if (i === undefined) return; w.remove(); res(+i < 0 ? null : items[+i]); };
+    document.body.append(w);
+  });
+
+  idb('readonly', s => s.getAllKeys()).then(async keys => {
     for (const k of keys || []) folders[k] = await idb('readonly', s => s.get(k));
+    try { for (const [k, p] of Object.entries(JSON.parse(localStorage.getItem('jarvis.phoneFolders') || '{}'))) folders[k] = phoneDir(p, k); } catch {}
     refreshRow();
   }).catch(() => {});
 
   const frow = $('#btnFolder');
-  frow.hidden = !canFolders;
+  frow.hidden = false;
   function refreshRow() { const n = Object.keys(folders).length; frow.textContent = n ? `Folders: ${Object.keys(folders).join(', ')}` : 'Connect a folder'; }
   frow.onclick = async () => {
     try {
-      const h = await showDirectoryPicker({ mode: 'readwrite', id: 'jarvis' });
-      folders[h.name] = h; await idb('readwrite', s => s.put(h, h.name)); refreshRow();
+      let h;
+      if (native()) {
+        const F = window.Capacitor.Plugins.Filesystem;
+        try { await F.requestPermissions(); } catch {}
+        const pick = await choose('Which phone folder?', PHONE_DIRS); if (pick === null) return;
+        try { await F.readdir({ path: pick, directory: 'EXTERNAL_STORAGE' }); }
+        catch { J.add('e', 'JARVIS needs file access: Android Settings → Apps → JARVIS → Permissions → Files and media → "Allow management of all files". Then tap Connect a folder again.'); return; }
+        h = phoneDir(pick, pick || 'Phone');
+        const pf = JSON.parse(localStorage.getItem('jarvis.phoneFolders') || '{}'); pf[h.name] = pick; localStorage.setItem('jarvis.phoneFolders', JSON.stringify(pf));
+      } else if (canFolders) {
+        h = await showDirectoryPicker({ mode: 'readwrite', id: 'jarvis' }); await idb('readwrite', s => s.put(h, h.name));
+      } else {
+        const files = await pickInput(); if (!files.length) return;
+        const top = (files[0].webkitRelativePath || files[0].name).split('/')[0] || 'Files', root = new Map();
+        for (const f of files) { const parts = (f.webkitRelativePath || f.name).split('/'); if (parts.length > 1) parts.shift(); let n = root; for (const d of parts.slice(0, -1)) { if (!n.has(d)) n.set(d, new Map()); n = n.get(d); } n.set(parts.at(-1), f); }
+        h = memDir(top, root); J.add('t', 'This browser can read the folder; files JARVIS saves will download. For full access use the desktop or Android app.');
+      }
+      folders[h.name] = h; refreshRow();
       J.add('t', `Folder connected: ${h.name}`); J.say(`I can now work with your ${h.name} folder.`);
     } catch (e) { if (e.name !== 'AbortError') J.add('e', 'Folder: ' + e.message); }
   };
