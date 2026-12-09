@@ -22,3 +22,5 @@ test('face enrollment restores scan state even when it fails',()=>{const s=read(
 
 test('microphone open/close is race-safe and aborts transcription',()=>{const s=read('app.js');for(const token of ['micGeneration','micOpening','micToggle','J.listenAbort?.abort()','AbortController()','setTimeout(() => controller.abort(), 30000)'])assert.ok(s.includes(token),token);});
 test('voice input handles browsers without MediaRecorder',()=>{const s=read('app.js');assert.ok(s.includes('if (!window.MediaRecorder)'));assert.ok(s.includes('MediaRecorder.isTypeSupported?.(t)'));});
+
+test('camera can restart after cancelling an in-flight startup',()=>{const s=read('app.js');assert.ok(s.includes('await eyesStarting.catch(() => {})'));});
