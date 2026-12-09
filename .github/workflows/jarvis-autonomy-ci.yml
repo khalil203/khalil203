@@ -1,0 +1,23 @@
+name: JARVIS autonomy CI
+on:
+  push:
+    branches: [jarvis/hybrid-autonomy-upgrade]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'jarvis/**'
+      - '.github/workflows/jarvis-autonomy-ci.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax-check JARVIS JavaScript
+        run: for f in jarvis/*.js; do node --check "$f"; done
+      - name: Run autonomy regression tests
+        run: node --test jarvis/tests/*.test.cjs
