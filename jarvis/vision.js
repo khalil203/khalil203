@@ -8,7 +8,7 @@ const MATCH = 0.55;
 
 export async function startVision(J, { hands = true } = {}) {
   const V = J.vision = { ready: false, face: null, identity: null, emotion: 'neutral', emotionScore: 0, age: null, gender: null, gesture: null, present: false, error: null, stopped: false };
-  let faceTimer = null, handTimer = null, handRecognizer = null;
+  let faceTimer = null, handTimer = null, handLoadTimer = null, handRecognizer = null;
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   video.className = 'hidden-cam';
   document.body.appendChild(video);
@@ -16,7 +16,7 @@ export async function startVision(J, { hands = true } = {}) {
   V.stop = () => {
     if (V.stopped) return;
     V.stopped = true; V.ready = false; V.present = false; V.identity = null;
-    clearTimeout(faceTimer); clearTimeout(handTimer);
+    clearTimeout(faceTimer); clearTimeout(handTimer); clearTimeout(handLoadTimer);
     try { handRecognizer?.close?.(); } catch {}
     (stream || video.srcObject)?.getTracks().forEach(t => t.stop());
     video.srcObject = null; video.remove();
@@ -45,6 +45,7 @@ export async function startVision(J, { hands = true } = {}) {
   if (V.stopped) throw new Error('Camera startup cancelled.');
   // Warm the inference graph on a real frame so the first authentication frame is not the slow one.
   await human.detect(video);
+  if (V.stopped) throw new Error('Camera startup cancelled.');
   V.human = human;
 
   // ── face loop ~6 fps
@@ -107,7 +108,7 @@ export async function startVision(J, { hands = true } = {}) {
 
   V.ready = true;
   faceLoop();
-  if (hands) setTimeout(loadHands, 1500);
+  if (hands) handLoadTimer = setTimeout(loadHands, 1500);
 
   // ── helpers exposed to tools
   V.enroll = async (name, onStep) => {
