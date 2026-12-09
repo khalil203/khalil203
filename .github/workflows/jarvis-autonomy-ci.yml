@@ -21,3 +21,14 @@ jobs:
         run: for f in jarvis/*.js; do node --check "$f"; done
       - name: Run autonomy regression tests
         run: node --test jarvis/tests/*.test.cjs
+
+      - name: Set up Python for cloud security tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install cloud test dependencies
+        run: pip install -r cloud/requirements.txt
+      - name: Compile cloud service
+        run: python -m py_compile cloud/app.py
+      - name: Run cloud face-vault security tests
+        run: python -m unittest discover -s cloud -p 'test_*.py'
