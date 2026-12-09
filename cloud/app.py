@@ -51,6 +51,7 @@ VAULT_KEY = (base64.b64decode(os.environ["JARVIS_VAULT_KEY"]) if os.environ.get(
              else hashlib.sha256(b"jarvis-vault:" + TOKEN_SHA.encode()).digest() if TOKEN_SHA else None)   # derived from the server-only fingerprint
 GIST_ID = os.environ.get("JARVIS_GIST_ID", "")
 _vault_cache, _hits, _events = {"t": 0, "v": None}, {}, []
+_challenges = {}
 
 def _aes():
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -79,9 +80,24 @@ class Seal(BaseModel):
     gistId: str
 
 class Unlock(BaseModel):
-    embeddings: list
+    challengeId: str
+    embeddings: list[list[float]]
     live: float = 0
     real: float = 0
+
+def _client_ip(request: Request):
+    return request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+
+@app.post("/vault/challenge")
+def vault_challenge(request: Request):
+    """Issue a short-lived, single-use nonce to prevent replaying a captured unlock request."""
+    ip = _client_ip(request); now = time.time()
+    bucket = {k: expiry for k, expiry in _challenges.get(ip, {}).items() if expiry > now}
+    if len(bucket) >= 5: raise HTTPException(429, "Too many pending face challenges.")
+    challenge_id = secrets.token_urlsafe(24)
+    bucket[challenge_id] = now + 60
+    _challenges[ip] = bucket
+    return {"challengeId": challenge_id, "expiresIn": 60}
 
 @app.post("/vault/seal")
 def vault_seal(s: Seal):
@@ -93,17 +109,31 @@ def vault_seal(s: Seal):
 
 @app.post("/vault/unlock")
 def vault_unlock(u: Unlock, request: Request):
-    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0]
+    ip = _client_ip(request)
     now = time.time(); hits = [t for t in _hits.get(ip, []) if now - t < 60]; _hits[ip] = hits + [now]
-    if len(hits) >= 6 or sum(1 for e in _events if now - e["t"] < 3600 and not e["ok"]) >= 30: raise HTTPException(429, "Too many tries. Wait a minute.")
+    if len(hits) >= 6 or sum(1 for e in _events if now - e["t"] < 3600 and not e["ok"]) >= 30:
+        raise HTTPException(429, "Too many tries. Wait a minute.")
     if not VAULT_KEY or not GIST_ID: raise HTTPException(503, "Face login is not set up yet.")
-    if u.live < 0.4 or u.real < 0.4: raise HTTPException(403, "Live face not confirmed.")
-    v = load_vault(); best = 0.0
-    for e in u.embeddings[:5]:
-        for f in v["faces"]: best = max(best, human_similarity(e, f))
-    ok = best >= 0.55                                                  # same bar as on the device
-    _events.append({"t": now, "ok": ok, "score": best, "ip": ip}); del _events[:-200]
-    if not ok: raise HTTPException(403, "Face not recognised.")
+    issued = _challenges.get(ip, {}).pop(u.challengeId, None)
+    if not issued or issued < now: raise HTTPException(403, "Face challenge expired or already used. Start a new scan.")
+    samples = u.embeddings
+    if not 2 <= len(samples) <= 5: raise HTTPException(400, "Two to five fresh face samples are required.")
+    size = len(samples[0])
+    if not 64 <= size <= 4096 or any(len(e) != size or not all(math.isfinite(x) for x in e) for e in samples):
+        raise HTTPException(400, "Invalid face sample data.")
+    if any(sum((a - b) ** 2 for a, b in zip(samples[i], samples[j])) <= 1e-10
+           for i in range(len(samples)) for j in range(i + 1, len(samples))):
+        raise HTTPException(403, "Repeated face frame rejected. Please scan again.")
+    if u.live < 0.55 or u.real < 0.55: raise HTTPException(403, "Live face not confirmed.")
+    v = load_vault(); best = 0.0; verified = False
+    for face in v["faces"]:
+        scores = [human_similarity(sample, face) for sample in samples]
+        matched = [score for score in scores if score >= 0.55]
+        if len(matched) >= 2:
+            verified = True
+            best = max(best, min(matched))  # both independent frames must match the same enrolled face
+    _events.append({"t": now, "ok": verified, "score": best, "ip": ip}); del _events[:-200]
+    if not verified: raise HTTPException(403, "Face not recognised in both fresh samples.")
     owner = os.environ.get("JARVIS_GIST_OWNER", "khalil203")
     return {"brainKey": v["brainKey"], "gistId": v["gistId"], "raw": f"https://gist.githubusercontent.com/{owner}/{v['gistId']}/raw/", "score": best}
 
@@ -114,7 +144,7 @@ def vault_events(): return _events[-50:]
 async def auth(request: Request, call_next):
     given = request.headers.get("x-jarvis-token", "")
     ok = secrets.compare_digest(hashlib.sha256(given.encode()).hexdigest(), TOKEN_SHA) if TOKEN_SHA else secrets.compare_digest(given, TOKEN)
-    if request.method != "OPTIONS" and request.url.path not in ("/", "/health", "/vault/unlock") and not ok:
+    if request.method != "OPTIONS" and request.url.path not in ("/", "/health", "/vault/challenge", "/vault/unlock") and not ok:
         from fastapi.responses import PlainTextResponse
         return PlainTextResponse("Bad token", status_code=401)
     return await call_next(request)
