@@ -391,19 +391,29 @@ async function speakNative(item) {
 }
 async function speakBrowser(item) {
   if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) return false;
-  return new Promise(resolve => {
-    const u = new SpeechSynthesisUtterance(item.text), v = bestVoice(item.thai);
-    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = item.thai ? 'th-TH' : 'en-GB';
+  const attempt = (forceDefault = false) => new Promise(resolve => {
+    const synth = window.speechSynthesis;
+    try { synth.cancel(); synth.resume(); } catch {}
+    const u = new SpeechSynthesisUtterance(item.text);
+    const candidates = voices.filter(v => item.thai ? /^th/i.test(v.lang) : /^en/i.test(v.lang));
+    const v = forceDefault ? null : (candidates.find(x => x.localService) || candidates[0] || bestVoice(item.thai));
+    u.lang = item.thai ? 'th-TH' : 'en-US';
+    if (v) { u.voice = v; u.lang = v.lang || u.lang; }
     u.rate = Math.max(.85, Math.min(1.15, +J.S.settings.rate || 1));
+    u.pitch = 1; u.volume = 1;
     let started = false, settled = false;
     const finish = ok => { if (settled) return; settled = true; clearTimeout(startTimer); clearTimeout(endTimer); resolve(ok); };
-    const startTimer = setTimeout(() => { if (!started) { try { speechSynthesis.cancel(); } catch {} finish(false); } }, 3500);
-    const endTimer = setTimeout(() => { try { speechSynthesis.cancel(); } catch {} finish(started); }, Math.max(12000, item.text.length * 220));
+    const startTimer = setTimeout(() => { if (!started) { try { synth.cancel(); } catch {} finish(false); } }, 6000);
+    const endTimer = setTimeout(() => { try { synth.cancel(); } catch {} finish(started); }, Math.max(18000, item.text.length * 260));
     u.onstart = () => { started = true; clearTimeout(startTimer); };
     u.onend = () => finish(true);
     u.onerror = () => finish(false);
-    try { speechSynthesis.resume(); speechSynthesis.speak(u); } catch { finish(false); }
+    try { synth.resume(); synth.speak(u); } catch { finish(false); }
   });
+  if (await attempt(false)) return true;
+  // Some Android WebViews expose voices that cannot actually speak. Retry with
+  // the platform default voice rather than silently dropping the response.
+  return attempt(true);
 }
 J.speak = text => { J.say(text); return new Promise(r => speaking ? drainWaiters.push(r) : r()); };
 J.stopSpeaking = () => {
@@ -438,8 +448,8 @@ async function pump() {
       if (!played && !PHONE) played = await speakNative(it);
       if (!played) {
         J.audioOutputFailed = true;
-        caption('Audio output unavailable. Open Menu → Test speaker and check device volume.');
-        J.add('e', 'I could not start audio on this device. Check media volume and browser audio permission, then use Test speaker.');
+        caption('Audio output unavailable. Check the device media volume and allow audio playback.');
+        J.add('e', 'I could not start audio on this device. Check device media volume and browser audio playback permission.');
       } else J.audioOutputFailed = false;
       Face.talk(0); current = null;
     }
@@ -696,12 +706,6 @@ async function enableHD() {
 
 /* ── Buttons ── */
 $('#btnMic').onclick = async () => { J.stopSpeaking(); await setMic(!micOn); };
-$('#btnAudioTest')?.addEventListener('click', async () => {
-  try { if ('speechSynthesis' in window) speechSynthesis.resume(); await initAudio(false); }
-  catch (e) { J.add('e', 'Audio engine: ' + e.message); }
-  J.add('t', 'Speaker test: native=' + !!nativeTTS()?.speak + ', browser=' + ('speechSynthesis' in window) + ', voices=' + voices.length + ', audio=' + (actx?.state || 'not initialized'));
-  J.say('Audio test. JARVIS voice output is active. Can you hear me clearly?');
-});
 $('#core').onclick = () => { if (speaking) J.stopSpeaking(); else $('#btnMic').click(); };
 $('#btnEye').onclick = () => J.vision ? stopEyes() : startEyes();
 $('#btnHand').onclick = () => { J.S.settings.hands = !J.S.settings.hands; $('#sHands').checked = J.S.settings.hands; J.save(); $('#btnHand').classList.toggle('on', J.S.settings.hands); if (J.S.settings.hands && !J.vision) startEyes(); };
