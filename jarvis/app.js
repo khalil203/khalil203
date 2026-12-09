@@ -432,7 +432,7 @@ async function conversation() {
       if (/^(stop|be quiet|quiet|shut up|enough)[.!]?$/i.test(t)) { J.stopSpeaking(); continue; }
       if (/^(goodbye|bye|go to sleep|sleep|that'?s all|stop listening|mute|mic off|turn off (the )?mic(rophone)?|ปิดไมค์)[.!]?$/i.test(t)) { setMic(false); J.say('Mic off. Tap the mic or type when you need me, Sir.'); break; }
       J.add('u', t); heard(t); caption(''); await ask(t);
-    } catch (e) { J.add('e', e.message); await sleep(1500); }
+    } catch (e) { if (micOn && e.name !== 'AbortError') J.add('e', e.message); if (micOn) await sleep(1500); }
   }
 }
 let looping = false, micToggle = 0;
