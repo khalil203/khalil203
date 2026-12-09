@@ -117,7 +117,7 @@ async function groqFetch(body) {
       if (P.noTools) { delete b.tools; delete b.tool_choice; b.messages = b.messages.filter(x => x.role !== 'tool').map(x => x.tool_calls ? { role: 'assistant', content: x.content || '' } : x); }
       for (let attempt = 0; attempt < 2; attempt++) {
         let r;
-        try { r = P.builtin ? await J.builtinFetch(b) : await fetch(P.url, { method: 'POST', signal: J.turnAbort && AbortSignal.any ? AbortSignal.any([J.turnAbort.signal, AbortSignal.timeout(25000)]) : AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify(b) }); }
+        try { r = P.builtin ? await J.builtinFetch(b) : await fetch(P.url, { method: 'POST', signal: J.turnAbort && AbortSignal.any ? AbortSignal.any([J.turnAbort.signal, AbortSignal.timeout(25000)]) : AbortSignal.timeout(25000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify(b) }); }
         catch (e) { if (J.turnAbort?.signal.aborted) throw e; errs.push(`${p}: ${e.name === 'TimeoutError' ? 'timed out' : 'unreachable'}`); break; }
         if (r.ok) {
           const label = `${p} · ${m.split('/').pop()}`;
@@ -210,7 +210,7 @@ function toolsFor(text, full) {
   const all = JT.toolDefs(J); if (full) return all.filter(t => t.function.name !== 'all_tools');
   const ctx = text + ' ' + J.S.history.slice(-3).map(h => h.content).join(' ');
   const expanded = ROUTE_ALIASES.reduce((q, [re, words]) => re.test(ctx) ? q + ' ' + words : q, ctx);
-  const tokens = new Set((expanded.toLowerCase().match(/[a-z0-9_]{3,}|[\\u0E00-\\u0E7F]{2,}/g) || []));
+  const tokens = new Set((expanded.toLowerCase().match(/[a-z0-9_]{3,}|[\u0E00-\u0E7F]{2,}/g) || []));
   const want = new Set(CORE_TOOLS);
   TOOL_GROUPS.forEach(([re, names]) => re.test(expanded) && names.forEach(n => want.add(n)));
   J.S.tools.forEach(t => want.add(t.name));
@@ -358,10 +358,10 @@ const chunks = (t, max) => { const out = []; while (t.length > max) { let i = Ma
 let tone = '', toneAt = 0, orpheusOff = 0;
 const nativeTTS = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.TextToSpeech;   // the phone's own voice (Android app)
 J.say = text => {
-  let raw = String(text); const m = raw.match(/^\\s*\\[([a-z][a-z ]{1,22})\\]/i);
+  let raw = String(text); const m = raw.match(/^\s*\\[([a-z][a-z ]{1,22})\\]/i);
   if (m) { tone = m[1]; toneAt = Date.now(); } else if (Date.now() - toneAt > 20000) tone = '';
   const clean = cleanForSpeech(raw.replace(DIR, '')); if (!clean) return;
-  const thai = /[\\u0E00-\\u0E7F]/.test(clean), eng = J.S.settings.voiceEngine || 'device';
+  const thai = /[\u0E00-\u0E7F]/.test(clean), eng = J.S.settings.voiceEngine || 'device';
   const useOrpheus = !PHONE && !thai && eng === 'orpheus' && J.S.settings.key && Date.now() > orpheusOff;
   for (const part of useOrpheus ? chunks(clean, 185 - tone.length) : [clean]) {
     const item = { text: part, thai };
