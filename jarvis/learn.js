@@ -82,7 +82,7 @@
 
   /* ── Reflection: remember lasting facts and rules from conversation without being told ── */
   let turns = 0, reflecting = false;
-  J.onTurn = () => { if (++turns % 6 === 0) reflect().catch(() => {}); };
+  J.onTurn = () => { if (++turns % 4 === 0) reflect().catch(() => {}); };
   async function reflect() {
     if (reflecting || !J.llmText) return; reflecting = true;
     try {

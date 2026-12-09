@@ -71,3 +71,22 @@ Application release in this change: v62
 ## Release rule
 
 A release is ready for production only when CI passes, GitHub Pages and cloud deployment are independently verified, and the physical-device test matrix passes. A passing source-code test suite alone is not proof that camera, microphone, biometric recognition or cross-device synchronization works on every device.
+
+
+## v63 — Voice, command execution and memory
+
+- Changed the default voice path to device-native speech, with browser speech synthesis as a fallback. Remote Orpheus generation is no longer the default on phones.
+- Added bounded speech playback, explicit failure feedback, and a speaker diagnostic control in the menu.
+- Audio unlock now happens directly in the wake gesture. JARVIS greets before requesting microphone permission and no longer waits for camera/model startup before speaking.
+- The microphone starts after the greeting completes, avoiding a phone mic/audio-route conflict.
+- Added Thai/English command-routing aliases and description-based ranking of relevant tools, while retaining core functions and user-created tools.
+- Added a strict execution contract: select tools, execute, verify returned results, and report only confirmed actions.
+- Reduced per-provider response timeout to 25 seconds so failed services are skipped sooner.
+- Background reflection now runs every four completed conversations instead of six, saving new durable facts and standing rules without blocking the response.
+
+### v63 validation boundaries
+
+- Automated checks can validate the fallback paths and startup ordering, but they cannot prove the speaker is audible on a particular handset.
+- Native Text-to-Speech requires the Android wrapper to have the TextToSpeech plugin installed and synced. Browser mode depends on the device's speech synthesis engine and media volume.
+- A working AI provider key and network connection are still needed for remote reasoning and tool execution. The software cannot invent those credentials or bypass provider quotas.
+- Persistent memory remains stored in the JARVIS brain and syncs only when the configured encrypted cloud backup is available.

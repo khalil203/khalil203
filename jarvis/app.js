@@ -13,7 +13,7 @@ const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.h
 
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
-              city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', mistralKey: '', builtinModel: 'off', syncPass: '', hfToken: '', cloudUrl: '', cloudToken: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
+              city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', mistralKey: '', builtinModel: 'off', syncPass: '', hfToken: '', cloudUrl: '', cloudToken: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'device', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
   memory: [], notes: [], tasks: [], reminders: [], skills: [], skillLib: [], tools: [], dependencies: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
 const J = {
@@ -67,6 +67,7 @@ function systemPrompt(query = J.S.history.slice(-1)[0]?.content || '') {
 Voice acting: start every English spoken reply with ONE voice direction in square brackets that fits the moment, e.g. [warm], [confidently], [cheerful], [gently], [excited], [dry], [serious], [whisper]. Only one, only at the very start. Never in Thai replies or in long written texts.`,
     `Reply in the language he speaks (Thai → Thai, English → English).`,
     `Read the room: if he looks sad, tired or angry, be gentle and supportive; if happy, match his energy. Do not mention the camera reading unless it helps.`,
+    `COMMAND EXECUTION CONTRACT: Treat requests like "open", "turn on", "find", "make", "fix", "send", "control", "check", "remember", "learn" and their Thai equivalents as action requests, not invitations to explain. Before replying, inspect the available function descriptions, select the exact tools, and execute the required sequence. Use a relevant skill playbook when it improves the result. For multi-step work: plan briefly, execute, inspect tool outputs, verify the final state, then report exactly what worked and what did not. Never claim a device, app, file, setting, message or system was changed unless its tool confirms it. If a needed tool is not in the current selection, call all_tools, then retry; if still missing, search/install a skill or build and test a safe tool.`,
     `Act, don't ask: use tools whenever they help and chain them. HONESTY RULE: never invent numbers, facts or results. If a tool fails or returns nothing, say so plainly and fix it or explain. Only claim an action happened if a tool result confirms it.`,
     `Self-improvement: when he asks for a new ability or a job repeats, build it with create_tool (it can call other tools as sub-tools via ctx.callTool). If a custom tool fails, read its code and fix it. When he teaches a rule ("from now on", "always", "when I say"), save it with learn_skill. Save durable facts with remember.`,
     `You have free cloud computers (cloud_run, cloud_schedule): use them to install tools, run code and do recurring jobs even when Linko's devices are off. Linko does not own a computer; never assume a laptop.`,
@@ -116,7 +117,7 @@ async function groqFetch(body) {
       if (P.noTools) { delete b.tools; delete b.tool_choice; b.messages = b.messages.filter(x => x.role !== 'tool').map(x => x.tool_calls ? { role: 'assistant', content: x.content || '' } : x); }
       for (let attempt = 0; attempt < 2; attempt++) {
         let r;
-        try { r = P.builtin ? await J.builtinFetch(b) : await fetch(P.url, { method: 'POST', signal: J.turnAbort && AbortSignal.any ? AbortSignal.any([J.turnAbort.signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify(b) }); }
+        try { r = P.builtin ? await J.builtinFetch(b) : await fetch(P.url, { method: 'POST', signal: J.turnAbort && AbortSignal.any ? AbortSignal.any([J.turnAbort.signal, AbortSignal.timeout(25000)]) : AbortSignal.timeout(25000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify(b) }); }
         catch (e) { if (J.turnAbort?.signal.aborted) throw e; errs.push(`${p}: ${e.name === 'TimeoutError' ? 'timed out' : 'unreachable'}`); break; }
         if (r.ok) {
           const label = `${p} · ${m.split('/').pop()}`;
@@ -187,11 +188,39 @@ const TOOL_GROUPS = [
 ];
 const CORE_TOOLS = ['get_datetime', 'get_weather', 'web_search', 'read_webpage', 'remember', 'recall', 'note_save', 'task_add', 'task_list', 'task_done', 'set_reminder', 'see_user', 'express', 'open_url', 'ask_ai', 'ask_council', 'use_skill', 'skill_search', 'create_tool', 'show_tool_code', 'cloud_run', 'skill_install', 'dependency_install', 'tool_test', 'tool_rollback', 'skill_rollback', 'library_status', 'jarvis_self_check', 'library_sync', 'all_tools'];
 JT.BUILTIN.all_tools = { def: { type: 'function', function: { name: 'all_tools', description: 'Unlock your full tool belt (laptop, files, GitHub, self-upgrade, webhooks, tool building, camera vision…) when the tools you see are not enough.', parameters: { type: 'object', properties: {} } } }, run: async () => 'All tools unlocked for this request.' };
+const ROUTE_ALIASES = [
+  [/เปิด|เริ่ม|launch|open|start|turn on|enable/i, 'open launch start activate connect turn on enable camera microphone device app window'],
+  [/ปิด|หยุด|close|stop|turn off|disable/i, 'close stop disable turn off disconnect microphone camera app process'],
+  [/ค้นหา|หา|search|find|look up|research/i, 'search find web research browse read webpage files'],
+  [/สร้าง|ทำ|เขียน|build|create|make|write|generate/i, 'create build write generate tool file note task content'],
+  [/แก้|ปรับ|อัปเดต|ซ่อม|fix|edit|update|repair|upgrade/i, 'edit update fix repair upgrade self patch code settings'],
+  [/ลบ|delete|remove|erase/i, 'delete remove trash file task memory'],
+  [/จำ|บันทึก|remember|save|note/i, 'remember save note memory recall'],
+  [/เรียนรู้|ฝึก|learn|study|improve/i, 'learn study skill install reflect improve'],
+  [/ส่ง|โพสต์|แชร์|send|post|publish|share/i, 'send post publish share message email social'],
+  [/ควบคุม|สั่งงาน|จัดการ|control|manage|operate|run|execute/i, 'control manage operate run execute device computer phone app'],
+  [/กล้อง|ใบหน้า|สแกน|camera|face|scan/i, 'camera face vision biometric scanner'],
+  [/ไมค์|เสียง|พูด|ฟัง|microphone|voice|speak|listen|audio/i, 'microphone voice speech audio speak listen transcribe'],
+  [/ไฟล์|โฟลเดอร์|เอกสาร|folder|file|document/i, 'folder file document read write list directory'],
+  [/มือถือ|โทรศัพท์|คอม|computer|phone|android|desktop|device/i, 'device phone android desktop computer pc bridge'],
+  [/งาน|เตือน|task|remind|schedule/i, 'task reminder schedule calendar'],
+  [/เว็บไซต์|เว็บ|ลิงก์|website|web|url|browser/i, 'web website browser url webpage search']
+];
 function toolsFor(text, full) {
   const all = JT.toolDefs(J); if (full) return all.filter(t => t.function.name !== 'all_tools');
   const ctx = text + ' ' + J.S.history.slice(-3).map(h => h.content).join(' ');
-  const want = new Set(CORE_TOOLS); TOOL_GROUPS.forEach(([re, names]) => re.test(ctx) && names.forEach(n => want.add(n)));
-  J.S.tools.forEach(t => want.add(t.name));                    // your own built tools are always available
+  const expanded = ROUTE_ALIASES.reduce((q, [re, words]) => re.test(ctx) ? q + ' ' + words : q, ctx);
+  const tokens = new Set((expanded.toLowerCase().match(/[a-z0-9_]{3,}|[\u0E00-\u0E7F]{2,}/g) || []));
+  const want = new Set(CORE_TOOLS);
+  TOOL_GROUPS.forEach(([re, names]) => re.test(expanded) && names.forEach(n => want.add(n)));
+  J.S.tools.forEach(t => want.add(t.name));
+  const ranked = all.map(t => {
+    const f = t.function, hay = (f.name + ' ' + (f.description || '')).toLowerCase();
+    let score = 0;
+    for (const token of tokens) if (hay.includes(token)) score += f.name.includes(token) ? 3 : 1;
+    return { name: f.name, score };
+  }).filter(x => x.score >= 2).sort((x,y) => y.score-x.score).slice(0, 18);
+  ranked.forEach(x => want.add(x.name));
   return all.filter(t => want.has(t.function.name));
 }
 
@@ -330,52 +359,96 @@ let tone = '', toneAt = 0, orpheusOff = 0;
 const nativeTTS = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.TextToSpeech;   // the phone's own voice (Android app)
 J.say = text => {
   let raw = String(text); const m = raw.match(/^\s*\[([a-z][a-z ]{1,22})\]/i);
-  if (m) { tone = m[1]; toneAt = Date.now(); } else if (Date.now() - toneAt > 20000) tone = '';   // keep the reply's mood for its next lines
+  if (m) { tone = m[1]; toneAt = Date.now(); } else if (Date.now() - toneAt > 20000) tone = '';
   const clean = cleanForSpeech(raw.replace(DIR, '')); if (!clean) return;
-  const thai = /[฀-๿]/.test(clean), eng = J.S.settings.voiceEngine;
-  const useOrpheus = !thai && eng === 'orpheus' && J.S.settings.key && Date.now() > orpheusOff;
+  const thai = /[\u0E00-\u0E7F]/.test(clean), eng = J.S.settings.voiceEngine || 'device';
+  const useOrpheus = !PHONE && !thai && eng === 'orpheus' && J.S.settings.key && Date.now() > orpheusOff;
   for (const part of useOrpheus ? chunks(clean, 185 - tone.length) : [clean]) {
     const item = { text: part, thai };
     if (useOrpheus) item.audio = J.orpheus((tone ? `[${tone}] ` : '') + part, actx).catch(e => {
-      if (/429|limit/.test(e.message)) { orpheusOff = Date.now() + 3600e3; if (!hdReady && !PHONE && (navigator.deviceMemory || 4) >= 8) enableHD(); }   // the big in-browser voice would freeze a phone   // out of free voice for now: switch to the free in-browser HD voice
-      return hdReady ? HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null) : null; });
-    else if (!thai && hdReady && (eng === 'kokoro' || eng === 'orpheus')) item.audio = HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null);   // synthesize ahead while earlier lines play
+      if (/429|limit/.test(e.message)) orpheusOff = Date.now() + 3600e3;
+      return hdReady ? HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null) : null;
+    });
+    else if (!PHONE && !thai && hdReady && eng === 'kokoro') item.audio = HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null);
     queue.push(item);
   }
   if (!speaking) pump();
 };
+async function speakNative(item) {
+  const plugin = nativeTTS();
+  if (!plugin?.speak) return false;
+  let timer;
+  try {
+    await Promise.race([
+      plugin.speak({ text: item.text, lang: item.thai ? 'th-TH' : 'en-GB', rate: 1, pitch: 1, volume: 1 }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Native speech timed out')), Math.max(10000, item.text.length * 180)); })
+    ]);
+    return true;
+  } catch {
+    try { await plugin.stop?.(); } catch {}
+    return false;
+  } finally { clearTimeout(timer); }
+}
+async function speakBrowser(item) {
+  if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) return false;
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(item.text), v = bestVoice(item.thai);
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = item.thai ? 'th-TH' : 'en-GB';
+    u.rate = Math.max(.85, Math.min(1.15, +J.S.settings.rate || 1));
+    let started = false, settled = false;
+    const finish = ok => { if (settled) return; settled = true; clearTimeout(startTimer); clearTimeout(endTimer); resolve(ok); };
+    const startTimer = setTimeout(() => { if (!started) { try { speechSynthesis.cancel(); } catch {} finish(false); } }, 3500);
+    const endTimer = setTimeout(() => { try { speechSynthesis.cancel(); } catch {} finish(started); }, Math.max(12000, item.text.length * 220));
+    u.onstart = () => { started = true; clearTimeout(startTimer); };
+    u.onend = () => finish(true);
+    u.onerror = () => finish(false);
+    try { speechSynthesis.resume(); speechSynthesis.speak(u); } catch { finish(false); }
+  });
+}
 J.speak = text => { J.say(text); return new Promise(r => speaking ? drainWaiters.push(r) : r()); };
 J.stopSpeaking = () => {
-  queue = []; try { speechSynthesis.cancel(); } catch {} nativeTTS()?.stop().catch(() => {});
+  queue = []; try { speechSynthesis.cancel(); } catch {}
+  const plugin = nativeTTS(); if (plugin?.stop) plugin.stop().catch(() => {});
   if (current?.stop) try { current.stop(); } catch {}
 };
 async function pump() {
+  if (speaking) return;
   speaking = true; setState('speaking'); if (PHONE) closeMic();
-  while (queue.length) {
-    const it = queue.shift(); caption(it.text);
-    const buf = it.audio && await it.audio;
-    if (actx && actx.state !== 'running') await Promise.race([actx.resume(), sleep(300)]);
-    if (buf) await new Promise(res => {
-      const src = actx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 1;   // natural voices sound wrong when sped up
-      src.connect(outAnalyser); current = src; hdPlaying = true; src.onended = () => { hdPlaying = false; Face.talk(0); res(); }; src.start();
-    });
-    else if (nativeTTS()) { current = { stop: () => nativeTTS().stop().catch(() => {}) }; const pulse = setInterval(() => Face.talk(.35 + Math.random() * .6), 90);
-      await nativeTTS().speak({ text: it.text, lang: it.thai ? 'th-TH' : 'en-GB', rate: 1, volume: 1 }).catch(() => {}); clearInterval(pulse); Face.talk(0); }
-    else if (!('speechSynthesis' in window)) { await sleep(Math.min(6000, it.text.length * 60)); }   // no voice on this device: caption only
-    else await new Promise(res => {
-      const u = new SpeechSynthesisUtterance(it.text), v = bestVoice(it.thai);
-      if (v) { u.voice = v; u.lang = v.lang; } else if (it.thai) u.lang = 'th-TH';
-      u.rate = +J.S.settings.rate || 1;
-      const pulse = setInterval(() => Face.talk(.35 + Math.random() * .6), 90);
-      u.onend = u.onerror = () => { clearInterval(pulse); Face.talk(0); res(); };
-      current = { stop: () => { speechSynthesis.cancel(); } };
-      speechSynthesis.speak(u);
-      setTimeout(() => { if (!speechSynthesis.speaking && !speechSynthesis.pending) u.onend(); }, 15000 + it.text.length * 120);   // safety for stuck engines
-    });
+  try {
+    while (queue.length) {
+      const it = queue.shift(); caption(it.text);
+      let played = false;
+      if (it.audio) {
+        try {
+          const buf = await it.audio;
+          if (buf && actx && outAnalyser) {
+            if (actx.state !== 'running') await actx.resume().catch(() => {});
+            await new Promise((resolve, reject) => {
+              const src = actx.createBufferSource(); src.buffer = buf; src.connect(outAnalyser); current = src; hdPlaying = true;
+              src.onended = () => { hdPlaying = false; Face.talk(0); resolve(); };
+              src.onerror = () => { hdPlaying = false; reject(new Error('Audio playback failed')); };
+              src.start();
+            });
+            played = true;
+          }
+        } catch (e) { console.warn('JARVIS neural voice fallback:', e.message); }
+      }
+      if (!played && PHONE) played = await speakNative(it);
+      if (!played) played = await speakBrowser(it);
+      if (!played && !PHONE) played = await speakNative(it);
+      if (!played) {
+        J.audioOutputFailed = true;
+        caption('Audio output unavailable. Open Menu → Test speaker and check device volume.');
+        J.add('e', 'I could not start audio on this device. Check media volume and browser audio permission, then use Test speaker.');
+      } else J.audioOutputFailed = false;
+      Face.talk(0); current = null;
+    }
+  } finally {
+    speaking = false; current = null; hdPlaying = false; Face.talk(0);
+    drainWaiters.splice(0).forEach(r => r());
+    if (!busy) setState(micOn ? 'listening' : 'idle');
+    if (queue.length) queueMicrotask(pump);
   }
-  speaking = false; current = null; Face.talk(0);
-  drainWaiters.splice(0).forEach(r => r());
-  if (!busy) setState(micOn ? 'listening' : 'idle');
 }
 
 /* ── Listening: voice activity → Groq Whisper (Thai + English) ── */
@@ -579,27 +652,36 @@ J.onHand = h => {
 
 /* ── Wake & greeting ── */
 J.wakeHooks = [];
+let waking = false;
 async function wake() {
+  if (waking) return; waking = true;
+  // Unlock audio synchronously inside the user's tap, before any permission/model/network await.
+  try { if ('speechSynthesis' in window) speechSynthesis.resume(); } catch {}
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) { actx ||= new AC(); actx.resume().catch(() => {}); }
+  } catch {}
   setTimeout(() => J.wakeHooks.forEach(f => { try { f(); } catch {} }), 0);
   const k = $('#bootKey')?.value.trim();
   if (k) { J.S.settings.key = k; $('#sKey').value = k; J.save(); loadModels(); }
   $('#boot').classList.add('gone');
-  try { await initAudio(J.S.settings.micAuto !== false); } catch (e) { J.add('e', 'Microphone: ' + e.message); }
+  try { await initAudio(false); } catch (e) { J.add('e', 'Audio setup: ' + e.message); }
   Face.mood('surprised'); setTimeout(() => Face.mood('neutral'), 600);
-  if (J.S.settings.voiceEngine === 'kokoro') enableHD();
-  JT.runTool('pc_command', { action: 'info' }, J).then(r => { bridgeOk = /^Connected/.test(String(r)); hud(); });
-  if (J.S.settings.vision) await startEyes();
+  JT.runTool('pc_command', { action: 'info' }, J).then(r => { bridgeOk = /^Connected/.test(String(r)); hud(); }).catch(() => {});
+  if (J.S.settings.vision) startEyes().catch(() => {}); // never hold the greeting for camera/model startup
   const h = new Date().getHours(), part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  if (!J.S.settings.key) { J.say(`${part}. I'm JARVIS. Add your Groq key in Settings and I'll be fully online.`); greeted = true; return; }
-  let name = null;
-  if (J.vision?.ready && J.S.faces.length) { for (let i = 0; i < 20 && !(J.vision.identity?.name && J.vision.identity.name !== 'unknown'); i++) await sleep(150); name = J.vision.identity?.name; }
-  const mood = J.vision?.present ? J.vision.emotion : null;
-  const extra = mood === 'sad' ? ' You look a little tired. I am here if you need anything.' : mood === 'happy' ? ' Good to see you smiling.' : ' How can I help today?';
-  if (name && name !== 'unknown') J.say(`${part}, ${name}. Welcome back.${extra}`);
-  else if (J.vision?.ready && !J.S.faces.length) J.say(`${part}. I'm JARVIS, your assistant. Say "learn my face" and I will remember you.`);
-  else J.say(`${part}, Sir. JARVIS online.${extra}`);
+  let name = J.vision?.identity?.name;
+  if (!name || name === 'unknown') name = J.S.settings.owner || null;
+  const greeting = !J.S.settings.key
+    ? `${part}. I'm JARVIS. My voice is ready. Add an AI key in Settings if the connected free brain is not available.`
+    : name ? `${part}, ${name}. JARVIS is online. I'm listening.`
+    : `${part}, Sir. JARVIS is online. Tell me what you need.`;
   greeted = true;
-  if (J.S.settings.micAuto !== false) setMic(true, false);
+  // Speak immediately; request the microphone only after the greeting finishes on phones.
+  const speech = J.speak(greeting);
+  if (J.S.settings.micAuto !== false) speech.finally(() => { if (!micOn) setMic(true, false); });
+  else waking = false;
+  speech.finally(() => { waking = false; });
 }
 $('#btnWake').onclick = wake;
 
@@ -614,6 +696,12 @@ async function enableHD() {
 
 /* ── Buttons ── */
 $('#btnMic').onclick = async () => { J.stopSpeaking(); await setMic(!micOn); };
+$('#btnAudioTest')?.addEventListener('click', async () => {
+  try { if ('speechSynthesis' in window) speechSynthesis.resume(); await initAudio(false); }
+  catch (e) { J.add('e', 'Audio engine: ' + e.message); }
+  J.add('t', 'Speaker test: native=' + !!nativeTTS()?.speak + ', browser=' + ('speechSynthesis' in window) + ', voices=' + voices.length + ', audio=' + (actx?.state || 'not initialized'));
+  J.say('Audio test. JARVIS voice output is active. Can you hear me clearly?');
+});
 $('#core').onclick = () => { if (speaking) J.stopSpeaking(); else $('#btnMic').click(); };
 $('#btnEye').onclick = () => J.vision ? stopEyes() : startEyes();
 $('#btnHand').onclick = () => { J.S.settings.hands = !J.S.settings.hands; $('#sHands').checked = J.S.settings.hands; J.save(); $('#btnHand').classList.toggle('on', J.S.settings.hands); if (J.S.settings.hands && !J.vision) startEyes(); };
