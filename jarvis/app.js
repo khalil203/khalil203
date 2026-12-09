@@ -435,13 +435,24 @@ async function conversation() {
     } catch (e) { J.add('e', e.message); await sleep(1500); }
   }
 }
-let looping = false;
+let looping = false, micToggle = 0;
 async function setMic(on, remember = true) {
-  if (on) { try { await initAudio(); } catch (e) { J.add('e', 'Microphone blocked: allow microphone access for JARVIS, then tap the mic again.'); on = false; } }
+  const ticket = ++micToggle;
+  if (on) {
+    try { await initAudio(); }
+    catch (e) {
+      if (ticket !== micToggle) return;
+      J.add('e', 'Microphone blocked: allow microphone access for JARVIS, then tap the mic again.');
+      on = false;
+    }
+  }
+  if (ticket !== micToggle) return; // a newer tap always wins over an older permission prompt
   micOn = on; micBtn();
-  if (remember) { J.S.settings.micAuto = on; J.save(); }        // JARVIS remembers whether you like the mic on
-  if (on) { if (!looping) { looping = true; conversation().finally(() => { looping = false; if (micOn) setMic(true, false); }); } if (!busy && !speaking) setState('listening'); }
-  else { closeMic(); if (!busy) setState(speaking ? 'speaking' : 'idle'); }
+  if (remember) { J.S.settings.micAuto = on; J.save(); }
+  if (on) {
+    if (!looping) { looping = true; conversation().finally(() => { looping = false; if (micOn) setMic(true, false); }); }
+    if (!busy && !speaking) setState('listening');
+  } else { closeMic(); if (!busy) setState(speaking ? 'speaking' : 'idle'); }
 }
 
 /* ── Confirm by voice, gesture or tap ── */
