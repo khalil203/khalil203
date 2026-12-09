@@ -1,7 +1,7 @@
 // App shell: network-first (always fresh from GitHub), cached copy only when offline.
 // Big libraries and AI models (face, hands, fonts): cache-first, so JARVIS opens fast after the first visit.
-const C = 'jarvis-v58', CDN = 'jarvis-cdn-v1';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'tools.js', 'core.js', 'ext.js', 'files.js', 'cloud.js', 'builtin.js', 'builtin-worker.js', 'learn.js', 'lock.js', 'agents.js', 'autonomy.js', 'devices.js', 'hud.js', 'skills-catalog.json', 'vision.js', 'voice-hd.js', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'version.json'];
+const C = 'jarvis-v59', CDN = 'jarvis-cdn-v1';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'tools.js', 'core.js', 'ext.js', 'files.js', 'cloud.js', 'builtin.js', 'builtin-worker.js', 'learn.js', 'lock.js', 'agents.js', 'autonomy.js', 'devices.js', 'hud.js', 'face-guard.js', 'skills-catalog.json', 'vision.js', 'voice-hd.js', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'version.json'];
 const CDN_HOSTS = ['cdn.jsdelivr.net', 'storage.googleapis.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('jarvis-') && k !== C && k !== CDN).map(k => caches.delete(k)))).then(() => self.clients.claim())));
