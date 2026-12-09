@@ -32,3 +32,5 @@ test('tap confirmations remain available when microphone is disabled',()=>{const
 test('engineering audit documents remaining security and device-test limits',()=>{const d=fs.readFileSync(path.join(root,'..','docs','JARVIS_ENGINEERING_AUDIT.md'),'utf8');assert.ok(d.includes('Physical-device validation is still required'));assert.ok(d.includes('software face recognition'));assert.ok(d.includes('Render service restart/health response'));});
 
 test('self source changes always require explicit confirmation',()=>{const s=read('ext.js');assert.ok((s.match(/if \(!await J\.confirm/g)||[]).length>=3);});
+
+test('camera permission and face-model startup have bounded waits',()=>{const s=read('vision.js');assert.ok(s.includes('25000'));assert.ok(s.includes('45000'));assert.ok(s.includes('Camera permission timed out'));assert.ok(s.includes('Face model loading timed out'));});
