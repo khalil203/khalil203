@@ -456,20 +456,40 @@ async function setMic(on, remember = true) {
 }
 
 /* ── Confirm by voice, gesture or tap ── */
-let confirming = false, confirmResolve = null;
+let confirming = false, confirmResolve = null, confirmSequence = 0;
 J.confirm = async msg => {
+  confirmResolve?.(false);
+  const id = ++confirmSequence;
   confirming = true; $('#askText').textContent = msg; $('#ask').hidden = false;
-  const done = new Promise(r => { confirmResolve = r; });
-  $('#askYes').onclick = () => confirmResolve(true); $('#askNo').onclick = () => confirmResolve(false);
+  let resolve;
+  const done = new Promise(r => { resolve = r; });
+  const settle = value => {
+    if (confirmResolve === settle) confirmResolve = null;
+    resolve(!!value);
+  };
+  confirmResolve = settle;
+  const timeout = setTimeout(() => settle(false), 30000);
+  $('#askYes').onclick = () => settle(true);
+  $('#askNo').onclick = () => settle(false);
   (async () => {
-    await J.speak(cleanForSpeech(msg.split('\n')[0]) + ' Yes or no?');
-    for (let i = 0; i < 3 && micOn && confirmResolve; i++) {
-      const t = (await listenOnce(8000).catch(() => '')).toLowerCase();
-      if (/\b(yes|yeah|yep|sure|ok|okay|do it|go ahead)\b|ใช่|ได้|โอเค|ตกลง/.test(t)) return confirmResolve?.(true);
-      if (/\b(no|nope|cancel|don'?t|stop)\b|ไม่|ยกเลิก/.test(t)) return confirmResolve?.(false);
-    }
+    try {
+      await J.speak(cleanForSpeech(msg.split('\n')[0]) + ' Yes or no?');
+      for (let i = 0; i < 3 && micOn && confirmResolve === settle; i++) {
+        const t = (await listenOnce(8000).catch(() => '')).toLowerCase();
+        if (confirmResolve !== settle) return;
+        if (/\b(yes|yeah|yep|sure|ok|okay|do it|go ahead)\b|ใช่|ได้|โอเค|ตกลง/.test(t)) return settle(true);
+        if (/\b(no|nope|cancel|don'?t|stop)\b|ไม่|ยกเลิก/.test(t)) return settle(false);
+      }
+      if (micOn && confirmResolve === settle) settle(false);
+    } catch { if (micOn && confirmResolve === settle) settle(false); }
   })();
-  const ok = await done; confirmResolve = null; confirming = false; $('#ask').hidden = true; setState('thinking'); return ok;
+  const ok = await done;
+  clearTimeout(timeout);
+  if (id === confirmSequence) {
+    if (confirmResolve === settle) confirmResolve = null;
+    confirming = false; $('#ask').hidden = true; setState('thinking');
+  }
+  return ok;
 };
 
 /* ── Vision & hands ── */
@@ -477,7 +497,11 @@ let lastAbsent = Date.now(), greeted = false;
 let eyesStarting = null, eyesCancel = false;
 async function startEyes() {
   if (J.vision?.ready) return J.vision;
-  if (eyesStarting) return eyesStarting;
+  if (eyesStarting) {
+    if (!eyesCancel) return eyesStarting;
+    await eyesStarting.catch(() => {});
+    return startEyes();
+  }
   eyesCancel = false;
   $('#btnEye').classList.add('on'); setState(state, 'Opening my eyes');
   eyesStarting = (async () => {

@@ -61,6 +61,13 @@ class VaultUnlockTests(unittest.TestCase):
             cloud.vault_unlock(request, self.request)
         self.assertEqual(err.exception.status_code, 403)
 
+
+    def test_non_finite_liveness_is_rejected(self):
+        request = cloud.Unlock(challengeId=self.challenge(), embeddings=self.samples(), live=float("nan"), real=.9)
+        with self.assertRaises(cloud.HTTPException) as err:
+            cloud.vault_unlock(request, self.request)
+        self.assertEqual(err.exception.status_code, 403)
+
     def test_expired_challenge_is_rejected(self):
         challenge = self.challenge()
         cloud._challenges["203.0.113.42"][challenge] = 0

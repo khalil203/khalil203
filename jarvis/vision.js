@@ -35,13 +35,31 @@ export async function startVision(J, { hands = true } = {}) {
     return human;
   });
   humanP.catch(() => {}); // camera permission may fail before the model promise is awaited
-  const cameraP = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
+  const cameraP = new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => { settled = true; reject(new Error('Camera permission timed out. Allow camera access and try again.')); }, 25000);
+    if (!navigator.mediaDevices?.getUserMedia) { settled = true; clearTimeout(timer); reject(new Error('Camera access is not supported in this browser.')); return; }
+    let request;
+    try { request = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }, audio: false }); }
+    catch (error) { settled = true; clearTimeout(timer); reject(error); return; }
+    request.then(media => {
+      if (settled || V.stopped) {
+        media.getTracks().forEach(t => t.stop());
+        if (!settled) { settled = true; clearTimeout(timer); reject(new Error('Camera startup cancelled.')); }
+        return;
+      }
+      settled = true; clearTimeout(timer); resolve(media);
+    }).catch(error => { if (!settled) { settled = true; clearTimeout(timer); reject(error); } });
+  });
   stream = await cameraP;
   if (V.stopped) { stream.getTracks().forEach(t => t.stop()); throw new Error('Camera startup cancelled.'); }
   video.srcObject = stream;
   await video.play();
   V.video = video; J.onCamStream?.(video);
-  const human = await humanP;
+  const human = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Face model loading timed out. Check your connection and retry.')), 45000);
+    humanP.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+  });
   if (V.stopped) throw new Error('Camera startup cancelled.');
   // Warm the inference graph on a real frame so the first authentication frame is not the slow one.
   await human.detect(video);

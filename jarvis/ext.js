@@ -141,7 +141,7 @@
       if (n !== 1) return `find matched ${n} times; it must match exactly once. Read the file again and use a longer exact snippet.`;
       const text = f.text.replace(find, () => replace);
       if (/\.js$/.test(path) && !/^\s*(export|import)\b/m.test(text)) { try { new Function(text); } catch (e) { return 'Upgrade rejected, the code would break: ' + e.message; } }
-      if (J.S.settings.confirm && !await J.confirm(`Upgrade my own code?\n\n${message}\n\nFile: ${path}`)) return 'User declined.';
+      if (!await J.confirm(`Upgrade my own code?\n\n${message}\n\nFile: ${path}`)) return 'User declined.';
       await putFile(path, text, f.sha, message);
       J.S.undo = { path: own(path), text: f.text, message }; J.save();
       return `Published "${message}". It goes live in about a minute; then use reload_app.`;
@@ -152,7 +152,7 @@
       { path: S_('New file name'), content: S_('Full content'), message: S_('Why') }, ['path', 'content', 'message']),
     run: async ({ path, content, message }) => {
       let sha; try { sha = (await getFile(path)).sha; return 'File exists already; use self_patch_file.'; } catch {}
-      if (J.S.settings.confirm && !await J.confirm(`Create new file ${path}?\n\n${message}`)) return 'User declined.';
+      if (!await J.confirm(`Create new file ${path}?\n\n${message}`)) return 'User declined.';
       await putFile(path, content, sha, message); return `Created ${path}. Remember to load it (patch index.html) if it is a script.`;
     },
   };
@@ -160,6 +160,7 @@
     def: fn('self_undo_last_change', 'Roll back your last self-upgrade if something broke.'),
     run: async () => {
       const u = J.S.undo; if (!u) return 'Nothing to undo.';
+      if (!await J.confirm(`Roll back the last self-upgrade?\n\n${u.message}\n\nFile: ${u.path}`)) return 'User declined.';
       const f = await getFile(u.path); await putFile(u.path, u.text, f.sha, 'undo: ' + u.message); J.S.undo = null; J.save();
       return 'Rolled back. Live in about a minute.';
     },
