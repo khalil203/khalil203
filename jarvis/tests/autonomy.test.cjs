@@ -12,3 +12,6 @@ test('service worker precaches autonomy module and uses refreshed cache',()=>{co
 
 test('every web, Android WebView and desktop client checks the same hosted release',()=>{const s=read('index.html'),v=JSON.parse(read('version.json'));assert.match(s,/window\.APP_V = '59'/);assert.equal(v.v,'59');assert.match(read('sw.js'),/jarvis-v59/);});
 test('shared library sync and self-check run automatically after JARVIS wakes',()=>{const s=read('autonomy.js');assert.match(s,/J\.wakeHooks/);assert.match(s,/selfCheck\(true\)/);assert.match(s,/15\*60\*1000/);});
+
+test('face guard is loaded before lock and precached by service worker',()=>{const s=read('index.html'),w=read('sw.js');assert.ok(s.indexOf('face-guard.js')<s.indexOf('lock.js'));assert.match(w,/face-guard\\.js/);});
+test('cloud face unlock uses one-time challenges and multi-frame matching',()=>{const s=read('lock.js'),p=fs.readFileSync(path.join(root,'..','cloud','app.py'),'utf8');assert.match(s,/vault\\/challenge/);assert.match(s,/challengeId/);assert.match(p,/challengeId: str/);assert.match(p,/Repeated face frame rejected/);assert.match(p,/len\\(matched\\) >= 2/);});
