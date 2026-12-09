@@ -25,6 +25,8 @@ test('voice input handles browsers without MediaRecorder',()=>{const s=read('app
 
 test('camera can restart after cancelling an in-flight startup',()=>{const s=read('app.js');assert.ok(s.includes('await eyesStarting.catch(() => {})'));});
 
-test('confirmation always settles on timeout, invalid voice input or errors',()=>{const s=read('app.js');const i=s.indexOf('J.confirm = async');const b=s.slice(i,s.indexOf('/* ── Vision & hands',i));for(const token of ['confirmSequence','setTimeout(() => settle(false), 30000)','settle(false);','catch { settle(false); }'])assert.ok(b.includes(token),token);});
+test('confirmation always settles on timeout, invalid voice input or errors',()=>{const s=read('app.js');const i=s.indexOf('J.confirm = async');const b=s.slice(i,s.indexOf('/* ── Vision & hands',i));for(const token of ['confirmSequence','setTimeout(() => settle(false), 30000)','settle(false);','catch { if (micOn && confirmResolve === settle) settle(false); }'])assert.ok(b.includes(token),token);});
 
 test('tap confirmations remain available when microphone is disabled',()=>{const s=read('app.js');const i=s.indexOf('J.confirm = async');const b=s.slice(i,s.indexOf('/* ── Vision & hands',i));assert.ok(b.includes('if (micOn && confirmResolve === settle) settle(false)'));});
+
+test('engineering audit documents remaining security and device-test limits',()=>{const d=fs.readFileSync(path.join(root,'..','docs','JARVIS_ENGINEERING_AUDIT.md'),'utf8');assert.ok(d.includes('Physical-device validation is still required'));assert.ok(d.includes('software face recognition'));assert.ok(d.includes('Render service restart/health response'));});
