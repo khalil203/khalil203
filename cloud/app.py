@@ -124,7 +124,7 @@ def vault_unlock(u: Unlock, request: Request):
     if any(sum((a - b) ** 2 for a, b in zip(samples[i], samples[j])) <= 1e-10
            for i in range(len(samples)) for j in range(i + 1, len(samples))):
         raise HTTPException(403, "Repeated face frame rejected. Please scan again.")
-    if u.live < 0.55 or u.real < 0.55: raise HTTPException(403, "Live face not confirmed.")
+    if not math.isfinite(u.live) or not math.isfinite(u.real) or u.live < 0.55 or u.real < 0.55: raise HTTPException(403, "Live face not confirmed.")
     v = load_vault(); best = 0.0; verified = False
     for face in v["faces"]:
         scores = [human_similarity(sample, face) for sample in samples]
