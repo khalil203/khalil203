@@ -651,27 +651,36 @@ J.onHand = h => {
 
 /* ── Wake & greeting ── */
 J.wakeHooks = [];
+let waking = false;
 async function wake() {
+  if (waking) return; waking = true;
+  // Unlock audio synchronously inside the user's tap, before any permission/model/network await.
+  try { if ('speechSynthesis' in window) speechSynthesis.resume(); } catch {}
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) { actx ||= new AC(); actx.resume().catch(() => {}); }
+  } catch {}
   setTimeout(() => J.wakeHooks.forEach(f => { try { f(); } catch {} }), 0);
   const k = $('#bootKey')?.value.trim();
   if (k) { J.S.settings.key = k; $('#sKey').value = k; J.save(); loadModels(); }
   $('#boot').classList.add('gone');
-  try { await initAudio(J.S.settings.micAuto !== false); } catch (e) { J.add('e', 'Microphone: ' + e.message); }
+  try { await initAudio(false); } catch (e) { J.add('e', 'Audio setup: ' + e.message); }
   Face.mood('surprised'); setTimeout(() => Face.mood('neutral'), 600);
-  if (J.S.settings.voiceEngine === 'kokoro') enableHD();
-  JT.runTool('pc_command', { action: 'info' }, J).then(r => { bridgeOk = /^Connected/.test(String(r)); hud(); });
-  if (J.S.settings.vision) await startEyes();
+  JT.runTool('pc_command', { action: 'info' }, J).then(r => { bridgeOk = /^Connected/.test(String(r)); hud(); }).catch(() => {});
+  if (J.S.settings.vision) startEyes().catch(() => {}); // never hold the greeting for camera/model startup
   const h = new Date().getHours(), part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  if (!J.S.settings.key) { J.say(`${part}. I'm JARVIS. Add your Groq key in Settings and I'll be fully online.`); greeted = true; return; }
-  let name = null;
-  if (J.vision?.ready && J.S.faces.length) { for (let i = 0; i < 20 && !(J.vision.identity?.name && J.vision.identity.name !== 'unknown'); i++) await sleep(150); name = J.vision.identity?.name; }
-  const mood = J.vision?.present ? J.vision.emotion : null;
-  const extra = mood === 'sad' ? ' You look a little tired. I am here if you need anything.' : mood === 'happy' ? ' Good to see you smiling.' : ' How can I help today?';
-  if (name && name !== 'unknown') J.say(`${part}, ${name}. Welcome back.${extra}`);
-  else if (J.vision?.ready && !J.S.faces.length) J.say(`${part}. I'm JARVIS, your assistant. Say "learn my face" and I will remember you.`);
-  else J.say(`${part}, Sir. JARVIS online.${extra}`);
+  let name = J.vision?.identity?.name;
+  if (!name || name === 'unknown') name = J.S.settings.owner || null;
+  const greeting = !J.S.settings.key
+    ? `${part}. I'm JARVIS. My voice is ready. Add an AI key in Settings if the connected free brain is not available.`
+    : name ? `${part}, ${name}. JARVIS is online. I'm listening.`
+    : `${part}, Sir. JARVIS is online. Tell me what you need.`;
   greeted = true;
-  if (J.S.settings.micAuto !== false) setMic(true, false);
+  // Speak immediately; request the microphone only after the greeting finishes on phones.
+  const speech = J.speak(greeting);
+  if (J.S.settings.micAuto !== false) speech.finally(() => { if (!micOn) setMic(true, false); });
+  else waking = false;
+  speech.finally(() => { waking = false; });
 }
 $('#btnWake').onclick = wake;
 
@@ -686,6 +695,12 @@ async function enableHD() {
 
 /* ── Buttons ── */
 $('#btnMic').onclick = async () => { J.stopSpeaking(); await setMic(!micOn); };
+$('#btnAudioTest')?.addEventListener('click', async () => {
+  try { if ('speechSynthesis' in window) speechSynthesis.resume(); await initAudio(false); }
+  catch (e) { J.add('e', 'Audio engine: ' + e.message); }
+  J.add('t', 'Speaker test: native=' + !!nativeTTS()?.speak + ', browser=' + ('speechSynthesis' in window) + ', voices=' + voices.length + ', audio=' + (actx?.state || 'not initialized'));
+  J.say('Audio test. JARVIS voice output is active. Can you hear me clearly?');
+});
 $('#core').onclick = () => { if (speaking) J.stopSpeaking(); else $('#btnMic').click(); };
 $('#btnEye').onclick = () => J.vision ? stopEyes() : startEyes();
 $('#btnHand').onclick = () => { J.S.settings.hands = !J.S.settings.hands; $('#sHands').checked = J.S.settings.hands; J.save(); $('#btnHand').classList.toggle('on', J.S.settings.hands); if (J.S.settings.hands && !J.vision) startEyes(); };
