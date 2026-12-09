@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'jarvis/**'
+      - 'cloud/**'
       - '.github/workflows/jarvis-autonomy-ci.yml'
 permissions:
   contents: read
