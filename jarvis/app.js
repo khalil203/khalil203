@@ -665,20 +665,15 @@ J.wakeHooks = [];
 let waking = false;
 async function wake() {
   if (waking) return; waking = true;
-  // Unlock audio synchronously inside the user's tap, before any permission/model/network await.
-  try { if ('speechSynthesis' in window) speechSynthesis.resume(); } catch {}
+  // Preserve the original startup behavior: speak in the opening tap before
+  // any awaited audio setup, camera/model work, or background integrations.
+  try { if ('speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.resume(); } } catch {}
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC) { actx ||= new AC(); actx.resume().catch(() => {}); }
   } catch {}
-  setTimeout(() => J.wakeHooks.forEach(f => { try { f(); } catch {} }), 0);
-  const k = $('#bootKey')?.value.trim();
-  if (k) { J.S.settings.key = k; $('#sKey').value = k; J.save(); loadModels(); }
   $('#boot').classList.add('gone');
-  try { await initAudio(false); } catch (e) { J.add('e', 'Audio setup: ' + e.message); }
-  Face.mood('surprised'); setTimeout(() => Face.mood('neutral'), 600);
-  JT.runTool('pc_command', { action: 'info' }, J).then(r => { bridgeOk = /^Connected/.test(String(r)); hud(); }).catch(() => {});
-  if (J.S.settings.vision) startEyes().catch(() => {}); // never hold the greeting for camera/model startup
+
   const h = new Date().getHours(), part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   let name = J.vision?.identity?.name;
   if (!name || name === 'unknown') name = J.S.settings.owner || null;
@@ -687,11 +682,20 @@ async function wake() {
     : name ? `${part}, ${name}. JARVIS is online. I'm listening.`
     : `${part}, Sir. JARVIS is online. Tell me what you need.`;
   greeted = true;
-  // Speak immediately; request the microphone only after the greeting finishes on phones.
+  // J.say starts the voice engine synchronously while the user's opening tap
+  // is still active. Do not put an await before this call.
   const speech = J.speak(greeting);
   if (J.S.settings.micAuto !== false) speech.finally(() => { if (!micOn) setMic(true, false); });
-  else waking = false;
   speech.finally(() => { waking = false; });
+
+  // All nonessential startup work happens after the greeting has been queued.
+  initAudio(false).catch(e => J.add('e', 'Audio setup: ' + e.message));
+  setTimeout(() => J.wakeHooks.forEach(f => { try { f(); } catch {} }), 0);
+  const k = $('#bootKey')?.value.trim();
+  if (k) { J.S.settings.key = k; $('#sKey').value = k; J.save(); loadModels(); }
+  Face.mood('surprised'); setTimeout(() => Face.mood('neutral'), 600);
+  JT.runTool('pc_command', { action: 'info' }, J).then(r => { bridgeOk = /^Connected/.test(String(r)); hud(); }).catch(() => {});
+  if (J.S.settings.vision) startEyes().catch(() => {});
 }
 $('#btnWake').onclick = wake;
 
