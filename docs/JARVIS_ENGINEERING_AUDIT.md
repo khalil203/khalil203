@@ -42,6 +42,7 @@ Application release in this change: v62
 - Ensure confirmation prompts settle after a choice, invalid voice attempts, errors or timeout.
 - Keep tap-based confirmation available when the microphone is off.
 - Reject non-finite cloud liveness values.
+- Require explicit user confirmation before self-patching, creating or undoing source files, even if general confirmation prompts are disabled.
 
 ## Validation completed
 
