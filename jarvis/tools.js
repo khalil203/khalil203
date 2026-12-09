@@ -10,10 +10,25 @@ const READER = 'https://r.jina.ai/';          // free CORS-friendly page reader
 const fold = s => String(s || '').toLowerCase();
 const match = (q, ...fields) => { const w = fold(q).split(/\s+/).filter(Boolean); const h = fold(fields.join(' ')); return w.every(x => h.includes(x)); };
 
+// Web access: his own cloud server first (reliable), then the free Jina reader, then Wikipedia for facts
+const cloudWeb = async (path, q) => {
+  const s = window.J?.S?.settings || {}; if (!s.cloudToken) return null;
+  const r = await fetch((s.cloudUrl || 'https://jarvis-cloud-ce2b.onrender.com').replace(/\/$/, '') + path + '?' + new URLSearchParams(q), { headers: { 'X-Jarvis-Token': s.cloudToken }, signal: AbortSignal.timeout(45000) }).catch(() => null);
+  return r?.ok ? r.json() : null;
+};
 async function readUrl(url) {
-  const r = await fetch(READER + url, { headers: { 'X-Return-Format': 'text' } });
-  if (!r.ok) throw new Error('reader HTTP ' + r.status);
-  return r.text();
+  const c = await cloudWeb('/web/read', { url }); if (c?.text) return (c.title ? c.title + '\n' + url + '\n\n' : '') + c.text;
+  const r = await fetch(READER + url, { headers: { 'X-Return-Format': 'text' } }).catch(() => null);
+  if (r?.ok) return r.text();
+  throw new Error('could not open ' + url + ' (blocked or offline). Try another source from the search results.');
+}
+async function webSearch(query) {
+  const c = await cloudWeb('/web/search', { q: query, n: 10 });
+  if (c?.length) return c.map((x, i) => `${i + 1}. ${x.title}\n${x.url}\n${x.snippet}`).join('\n\n');
+  try { const t = await (await fetch(READER + 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query), { headers: { 'X-Return-Format': 'text' } })).text(); if (t.length > 300 && !/captcha|unusual traffic/i.test(t)) return t; } catch {}
+  const w = await (await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=8&srsearch=' + encodeURIComponent(query))).json().catch(() => null);
+  const hits = w?.query?.search || [];
+  return hits.length ? 'Web search is limited right now; Wikipedia results:\n' + hits.map(h => `${h.title}\nhttps://en.wikipedia.org/wiki/${encodeURIComponent(h.title.replace(/ /g, '_'))}\n${h.snippet.replace(/<[^>]+>/g, '')}`).join('\n\n') : 'No results. Try different words.';
 }
 
 function fn(name, description, properties = {}, required = []) {
@@ -41,11 +56,11 @@ const BUILTIN = {
   },
   web_search: {
     def: fn('web_search', 'Search the web for current information. Returns top results with links. Follow up with read_webpage for detail.', { query: S('Search query') }, ['query']),
-    run: async ({ query }) => clip(await readUrl('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query)), 5000),
+    run: async ({ query }) => clip(await webSearch(query), 6000),
   },
   read_webpage: {
     def: fn('read_webpage', 'Read the text of any web page or article.', { url: S('Full URL') }, ['url']),
-    run: async ({ url }) => clip(await readUrl(url), 8000),
+    run: async ({ url }) => { try { return clip(await readUrl(url), 9000); } catch (e) { return e.message; } },
   },
   get_news: {
     def: fn('get_news', 'Latest news headlines on a topic (Google News). Use lang th for Thai news.', { topic: S('Topic, e.g. "solar Thailand"'), lang: S('en or th') }, ['topic']),

@@ -20,7 +20,10 @@
   const log = (kind, text) => { const line = { t: new Date().toTimeString().slice(0, 8), kind, text: String(text).slice(0, 600) }; feed.push(line); if (feed.length > 600) feed.shift(); listeners.forEach(f => f(line)); };
   J.hudLog = log;
   const runTool = JT.runTool;
-  JT.runTool = async (name, args, J_) => { const t0 = performance.now(); log('tool', `> ${name} ${JSON.stringify(args || {}).slice(0, 200)}`); const out = await runTool(name, args, J_); log('ok', `< ${name} ${Math.round(performance.now() - t0)}ms · ${String(out).replace(/\s+/g, ' ').slice(0, 220)}`); return out; };
+  const QUIET = /^(hud_|get_datetime|express|see_user|remember|recall|all_tools)/;
+  JT.runTool = async (name, args, J_) => { const t0 = performance.now();
+    if (!QUIET.test(name) && J.S.settings.hudAuto !== false && ![...wins.values()].some(w => w.type === 'console')) open('console', { title: 'Activity' });   // see what JARVIS is doing
+    if (/^folder_(write|delete|move|copy|mkdir)$/.test(name)) setTimeout(() => wins.forEach(w => w.refresh?.()), 1500); log('tool', `> ${name} ${JSON.stringify(args || {}).slice(0, 200)}`); const out = await runTool(name, args, J_); log('ok', `< ${name} ${Math.round(performance.now() - t0)}ms · ${String(out).replace(/\s+/g, ' ').slice(0, 220)}`); return out; };
   const rawFetch = window.fetch.bind(window);
   window.fetch = async (u, o) => {
     const url = String(u?.url || u), t0 = performance.now(), quiet = /relay\/next|version\.json/.test(url);
@@ -80,6 +83,28 @@
 
   /* ── window types ── */
   const T = {
+    async files(w, o) {
+      const folder = o.folder || 'Drive'; let path = o.path || '';
+      const show = async () => {
+        w.el.querySelector('.wtitle').textContent = folder + (path ? ' / ' + path : '');
+        w.body.innerHTML = `<div class="fbar"><button data-f="up">↑ Up</button><button data-f="new">New folder</button><button data-f="up2">Upload</button><button data-f="re">↻</button></div><div class="flist"><p class="muted">Loading…</p></div>`;
+        const list = w.body.querySelector('.flist'), rows = [];
+        try { for await (const [n, h] of (await J.folderDir(folder, path)).entries()) if (n !== '.keep') rows.push([n, h.kind]); } catch (e) { list.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+        rows.sort((a, b) => (a[1] === 'directory' ? 0 : 1) - (b[1] === 'directory' ? 0 : 1) || a[0].localeCompare(b[0]));
+        list.innerHTML = rows.length ? rows.map(([n, k]) => `<div class="frow" data-n="${esc(n)}" data-k="${k}"><span>${k === 'directory' ? '▸ ' : ''}${esc(n)}</span><button data-f="del" aria-label="Delete ${esc(n)}">×</button></div>`).join('') : '<p class="muted">Empty. Ask JARVIS to create files here.</p>';
+      };
+      w.body.addEventListener('click', async e => {
+        const b = e.target.closest('[data-f]'), row = e.target.closest('.frow'), p = n => (path ? path + '/' : '') + n;
+        if (b?.dataset.f === 'up') { path = path.split('/').slice(0, -1).join('/'); return show(); }
+        if (b?.dataset.f === 're') return show();
+        if (b?.dataset.f === 'new') { const n = prompt('Folder name'); if (n) { await B.folder_mkdir.run({ folder, path: p(n) }); show(); } return; }
+        if (b?.dataset.f === 'up2') { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.onchange = async () => { for (const f of i.files) { const wr = await (await (await J.folderDir(folder, path)).getFileHandle(f.name, { create: true })).createWritable(); await wr.write(f); await wr.close(); } show(); }; i.click(); return; }
+        if (b?.dataset.f === 'del' && row) { log('tool', await B.folder_delete.run({ folder, path: p(row.dataset.n) }, J)); return show(); }
+        if (row && row.dataset.k === 'directory') { path = p(row.dataset.n); return show(); }
+        if (row) open('file', { folder, path: p(row.dataset.n) });
+      });
+      show(); w.refresh = show;
+    },
     console(w) {
       w.body.innerHTML = '<pre class="term"></pre><form class="tin"><span>›</span><input placeholder="Command JARVIS, or /clear /arrange /monitor" autocomplete="off"></form>';
       const pre = w.body.querySelector('pre'), inp = w.body.querySelector('input');
@@ -141,7 +166,7 @@
       w.body.innerHTML = `<div class="reader">${md.replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" data-open="${u}">${u}</a>`)}</div>`;
     },
     async file(w, o) {
-      let f = o.file;
+      let f = o.file || (o.path ? await J.folderFile(o.folder, o.path) : null);
       if (!f) { f = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.onchange = () => res(i.files[0]); i.click(); }); if (!f) return close(w.id); }
       w.el.querySelector('.wtitle').textContent = f.name;
       const url = URL.createObjectURL(f); w.cleanup.push(() => URL.revokeObjectURL(url));
@@ -162,14 +187,14 @@
 
   function open(type, o = {}) {
     if (!T[type] || type === 'searchInto') type = 'note';
-    const title = o.title || { console: 'Console', monitor: 'System monitor', web: o.url || 'Browser', media: 'Player', note: 'Note', file: 'File' }[type];
+    const title = o.title || (type === 'file' && o.path) || { files: 'Drive', console: 'Console', monitor: 'System monitor', web: o.url || 'Browser', media: 'Player', note: 'Note', file: 'File' }[type];
     const w = frame(o.query ? 'search' : type, title);
     Promise.resolve(T[type](w, o)).catch(e => { w.body.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
     arrange(); return w;
   }
   function launcher() {
     const pick = document.createElement('div'); pick.className = 'chooser';
-    pick.innerHTML = '<div class="card"><b>Open a window</b>' + [['console', 'Console (live activity)'], ['monitor', 'System monitor'], ['web', 'Browser'], ['search', 'Web search'], ['file', 'Open a file (any type)'], ['media', 'Play a link (video, audio, image)']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '<button data-k="">Cancel</button></div>';
+    pick.innerHTML = '<div class="card"><b>Open a window</b>' + [['files', 'Files (Drive and folders)'], ['console', 'Console (live activity)'], ['monitor', 'System monitor'], ['web', 'Browser'], ['search', 'Web search'], ['file', 'Open a file (any type)'], ['media', 'Play a link (video, audio, image)']].map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('') + '<button data-k="">Cancel</button></div>';
     pick.onclick = e => { const k = e.target.dataset?.k; if (k === undefined) return; pick.remove();
       if (k === 'search') { const q = prompt('Search for'); if (q) open('web', { query: q, title: 'Search: ' + q }); }
       else if (k === 'media') { const u = prompt('Link to the video, song, image or YouTube'); if (u) open('media', { url: u }); }
@@ -201,8 +226,8 @@
 
   /* ── tools: JARVIS opens and organises windows itself ── */
   B.hud_open = {
-    def: fn('hud_open', 'Open a HUD window on screen. type: console (live log of everything you do), monitor (system/device stats), web (url, or query for a search), media (url of video/audio/image/YouTube), note (content = text/markdown, e.g. research results), file (lets him pick any file to view). Open several to build a dashboard; they arrange themselves.',
-      { type: S_('console|monitor|web|media|note|file'), title: S_('Window title'), url: S_('Link for web/media'), query: S_('Search words for web'), content: S_('Text for note') }, ['type']),
+    def: fn('hud_open', 'Open a HUD window on screen. type: files (file manager for Drive or a folder: folder + path), console (live log of everything you do), monitor (system/device stats), web (url, or query for a search), media (url of video/audio/image/YouTube), note (content = text/markdown, e.g. research results), file (show a file: folder + path, or omit both to let him pick one). Open several to build a dashboard; they arrange themselves.',
+      { type: S_('files|console|monitor|web|media|note|file'), title: S_('Window title'), folder: S_('Folder for files/file (default Drive)'), path: S_('Path for files/file'), url: S_('Link for web/media'), query: S_('Search words for web'), content: S_('Text for note') }, ['type']),
     run: async a => { open(a.type, { ...a, reader: a.type === 'web' && !!a.url }); return `Opened ${a.type} window. ${wins.size} window(s) on screen.`; },
   };
   B.hud_arrange = { def: fn('hud_arrange', 'Tidy all HUD windows into a neat grid.', {}), run: async () => { arrange(); return 'Arranged.'; } };

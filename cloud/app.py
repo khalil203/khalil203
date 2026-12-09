@@ -171,6 +171,52 @@ def relay_cmd(c: Cmd):
     if out is None: raise HTTPException(504, f"{c.device} did not answer in time.")
     return {"out": out}
 
+# ── Web access for JARVIS research (browsers cannot read most sites directly)
+import html as _html, re as _re, urllib.parse as _up
+_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "Accept-Language": "en-US,en;q=0.9,th;q=0.8"}
+def _get(url, data=None, timeout=20):
+    req = urllib.request.Request(url, data=data, headers=_UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read(3_000_000); ctype = r.headers.get("content-type", "")
+    m = _re.search(r"charset=([\w-]+)", ctype); return raw.decode(m.group(1) if m else "utf-8", "replace"), ctype
+def _text(h):
+    h = _re.sub(r"(?is)<(script|style|noscript|svg|nav|footer|header|form|iframe)[^>]*>.*?</\1>", " ", h)
+    h = _re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr|section|article)>", "\n", h)
+    h = _re.sub(r"(?i)<a [^>]*href=\"(https?://[^\"]+)\"[^>]*>(.*?)</a>", lambda m: f"{m.group(2)} ({m.group(1)})" if len(m.group(2)) < 120 else m.group(2), h)
+    t = _html.unescape(_re.sub(r"<[^>]+>", " ", h))
+    return "\n".join(l.strip() for l in _re.sub(r"[ \t\r\f\v]+", " ", t).split("\n") if l.strip())
+
+@app.get("/web/search")
+def web_search(q: str, n: int = 10):
+    out = []
+    try:
+        h, _ = _get("https://html.duckduckgo.com/html/", _up.urlencode({"q": q, "kl": "wt-wt"}).encode())
+        for m in _re.finditer(r'(?s)class="result__a" href="([^"]+)"[^>]*>(.*?)</a>.*?class="result__snippet"[^>]*>(.*?)</a>', h):
+            u = m.group(1); u = _up.parse_qs(_up.urlparse(u).query).get("uddg", [u])[0]
+            out.append({"title": _text(m.group(2)), "url": u, "snippet": _text(m.group(3))})
+    except Exception: pass
+    if not out:
+        try:
+            h, _ = _get("https://www.bing.com/search?" + _up.urlencode({"q": q}))
+            for chunk in h.split('<li class="b_algo"')[1:]:
+                a = _re.search(r'(?s)<h2[^>]*>\s*<a[^>]*href="(https?://[^"]+)"[^>]*>(.*?)</a>', chunk); p = _re.search(r'(?s)<p[^>]*>(.*?)</p>', chunk)
+                if not a: continue
+                u = _html.unescape(a.group(1)); enc = _up.parse_qs(_up.urlparse(u).query).get("u", [""])[0]
+                if enc.startswith("a1"):
+                    try: u = base64.urlsafe_b64decode(enc[2:] + "=" * (-len(enc[2:]) % 4)).decode()
+                    except Exception: pass
+                out.append({"title": _text(a.group(2)), "url": u, "snippet": _text(p.group(1)) if p else ""})
+        except Exception: pass
+    return out[:max(1, min(n, 20))]
+
+@app.get("/web/read")
+def web_read(url: str):
+    if not _re.match(r"^https?://", url) or _re.match(r"^https?://(localhost|127\.|10\.|192\.168\.|169\.254\.)", url): raise HTTPException(400, "Bad url")
+    try: h, ctype = _get(url)
+    except Exception as e: raise HTTPException(502, f"Could not open the page: {e}")
+    title = _re.search(r"(?is)<title[^>]*>(.*?)</title>", h)
+    return {"url": url, "title": _html.unescape(title.group(1).strip()) if title else "", "text": (_text(h) if "html" in ctype or "<html" in h[:500].lower() else h)[:60000]}
+
 @app.get("/jobs/{jid}")
 def job(jid: str):
     if jid not in state["jobs"]: raise HTTPException(404, "no such job")
