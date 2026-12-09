@@ -34,6 +34,7 @@ export async function startVision(J, { hands = true } = {}) {
     await human.load();
     return human;
   });
+  humanP.catch(() => {}); // camera permission may fail before the model promise is awaited
   const cameraP = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
   stream = await cameraP;
   if (V.stopped) { stream.getTracks().forEach(t => t.stop()); throw new Error('Camera startup cancelled.'); }
