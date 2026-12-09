@@ -28,10 +28,10 @@ export async function startVision(J, { hands = true } = {}) {
   V.human = human;
 
   // ── face loop ~6 fps
-  let lastSeen = 0, wasPresent = false;
+  let lastSeen = 0, wasPresent = false, emoN = 0;
   const faceLoop = async () => {
     try {
-      human.config.face.emotion.enabled = !J.scanning;   // skip emotion while unlocking: fewer models per frame = faster Face ID
+      human.config.face.emotion.enabled = !J.scanning && (++emoN % 3 === 0);   // emotion every 3rd look is plenty   // skip emotion while unlocking: fewer models per frame = faster Face ID
       const r = await human.detect(video);
       const f = r.face?.[0];
       if (f && f.faceScore > .5) {
@@ -48,7 +48,7 @@ export async function startVision(J, { hands = true } = {}) {
       if (V.present !== wasPresent) { wasPresent = V.present; J.onPresence?.(V.present); }
       J.onVision?.(V);
     } catch (e) { V.error = e.message; }
-    setTimeout(faceLoop, J.scanning ? 120 : document.hidden ? 2000 : 600);
+    setTimeout(faceLoop, J.scanning ? 120 : document.hidden ? 2000 : J.PHONE ? 1500 : 600);   // light on phones once unlocked
   };
 
   // ── hands: loaded in the background after face is ready; tracking slows down when no hand is seen

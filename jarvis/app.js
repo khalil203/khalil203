@@ -267,6 +267,10 @@ async function openMic() {
 }
 function closeMic() { try { micStream?.getTracks().forEach(t => t.stop()); micSrc?.disconnect(); } catch {} micStream = null; micSrc = null; micLevel = 0; }
 let loudSince = 0;
+// Phones: the mic is released while JARVIS talks. Keeping it open makes Android switch to call audio (noisy, quiet)
+// and lets JARVIS hear itself, which cut sentences off. It reopens the moment he stops talking.
+const PHONE = /Android|iPhone|iPad/i.test(navigator.userAgent) || !!window.Capacitor?.isNativePlatform?.();
+J.PHONE = PHONE;
 function meter() {
   const b = new Float32Array(micAnalyser.fftSize), o = new Uint8Array(outAnalyser.fftSize);
   const tick = () => {
@@ -274,7 +278,7 @@ function meter() {
     if (!speaking && state !== 'listening') noise = noise * .98 + micLevel * .02;    // learn room noise
     if (hdPlaying) { outAnalyser.getByteTimeDomainData(o); let m = 0; for (const v of o) m = Math.max(m, Math.abs(v - 128)); Face.talk(Math.min(1, m / 50)); }
     // barge-in: user talks over JARVIS
-    if (speaking && J.S.settings.barge && micLevel > Math.max(.09, noise * 6)) { if (!loudSince) loudSince = performance.now(); else if (performance.now() - loudSince > 300) { loudSince = 0; J.stopSpeaking(); } } else loudSince = 0;
+    if (speaking && micStream && J.S.settings.barge && micLevel > Math.max(.14, noise * 8)) { if (!loudSince) loudSince = performance.now(); else if (performance.now() - loudSince > 600) { loudSince = 0; J.stopSpeaking(); } } else loudSince = 0;   // needs a real voice for 0.6s, not its own echo
     requestAnimationFrame(tick);
   };
   tick();
@@ -307,7 +311,7 @@ J.say = text => {
   for (const part of useOrpheus ? chunks(clean, 185 - tone.length) : [clean]) {
     const item = { text: part, thai };
     if (useOrpheus) item.audio = J.orpheus((tone ? `[${tone}] ` : '') + part, actx).catch(e => {
-      if (/429|limit/.test(e.message)) { orpheusOff = Date.now() + 3600e3; if (!hdReady && (navigator.deviceMemory || 4) >= 4) enableHD(); }   // out of free voice for now: switch to the free in-browser HD voice
+      if (/429|limit/.test(e.message)) { orpheusOff = Date.now() + 3600e3; if (!hdReady && !PHONE && (navigator.deviceMemory || 4) >= 8) enableHD(); }   // the big in-browser voice would freeze a phone   // out of free voice for now: switch to the free in-browser HD voice
       return hdReady ? HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null) : null; });
     else if (!thai && hdReady && (eng === 'kokoro' || eng === 'orpheus')) item.audio = HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null);   // synthesize ahead while earlier lines play
     queue.push(item);
@@ -320,7 +324,7 @@ J.stopSpeaking = () => {
   if (current?.stop) try { current.stop(); } catch {}
 };
 async function pump() {
-  speaking = true; setState('speaking');
+  speaking = true; setState('speaking'); if (PHONE) closeMic();
   while (queue.length) {
     const it = queue.shift(); caption(it.text);
     const buf = it.audio && await it.audio;
@@ -352,7 +356,7 @@ async function pump() {
 let micOn = false;
 async function listenOnce(maxWaitMs = 15000) {
   const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
-  if (!micStream) return '';
+  if (!micStream) { if (!micOn) return ''; try { await openMic(); } catch { await sleep(1000); return ''; } }
   const rec = new MediaRecorder(micStream, mime ? { mimeType: mime } : {}); const chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   rec.start(200); setState('listening', J.S.settings.wake ? 'Say "Jarvis…"' : 'Listening');
@@ -364,8 +368,8 @@ async function listenOnce(maxWaitMs = 15000) {
     if (heard && nowT - last > 900) break;                              // ~0.9 s pause = end of turn
     if (nowT - t0 > 30000 || (!heard && nowT - t0 > maxWaitMs)) break;
   }
-  await new Promise(r => { rec.onstop = r; rec.stop(); });
-  if (!heard || !micOn) return '';
+  if (rec.state !== 'inactive') await Promise.race([new Promise(r => { rec.onstop = r; try { rec.stop(); } catch { r(); } }), sleep(1500)]);   // never hang if the mic was released
+  if (!heard || !micOn || speaking) return '';
   setState('thinking', 'Hearing you');
   const fd = new FormData();
   fd.append('file', new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), (rec.mimeType || '').includes('mp4') ? 'a.mp4' : 'a.webm');
