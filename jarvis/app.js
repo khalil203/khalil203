@@ -358,7 +358,7 @@ const chunks = (t, max) => { const out = []; while (t.length > max) { let i = Ma
 let tone = '', toneAt = 0, orpheusOff = 0;
 const nativeTTS = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.TextToSpeech;   // the phone's own voice (Android app)
 J.say = text => {
-  let raw = String(text); const m = raw.match(/^\s*\\[([a-z][a-z ]{1,22})\\]/i);
+  let raw = String(text); const m = raw.match(/^\s*\[([a-z][a-z ]{1,22})\]/i);
   if (m) { tone = m[1]; toneAt = Date.now(); } else if (Date.now() - toneAt > 20000) tone = '';
   const clean = cleanForSpeech(raw.replace(DIR, '')); if (!clean) return;
   const thai = /[\u0E00-\u0E7F]/.test(clean), eng = J.S.settings.voiceEngine || 'device';
