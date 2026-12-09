@@ -5,7 +5,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
-test('autonomy module exposes dependency, testing, rollback and shared-library tools',()=>{const s=read('autonomy.js');for(const name of ['dependency_install','tool_test','tool_rollback','skill_rollback','library_status'])assert.match(s,new RegExp('B\\.'+name+'\\s*='));assert.match(s,/JARVIS-Library/);assert.match(s,/\.versions/);});
+test('autonomy module exposes dependency, testing, rollback and shared-library tools',()=>{const s=read('autonomy.js');for(const name of ['dependency_install','tool_test','tool_rollback','skill_rollback','library_status','jarvis_self_check'])assert.match(s,new RegExp('B\\.'+name+'\\s*='));assert.match(s,/JARVIS-Library/);assert.match(s,/\.versions/);});
 test('autonomy module is loaded after existing skill library',()=>{const s=read('index.html');assert.ok(s.indexOf('agents.js')>=0);assert.ok(s.indexOf('autonomy.js')>s.indexOf('agents.js'));});
-test('brain exposes autonomous tools in its default tool set',()=>{const s=read('app.js');for(const name of ['dependency_install','tool_test','tool_rollback','skill_rollback','library_status'])assert.match(s,new RegExp("'"+name+"'"));});
-test('service worker precaches autonomy module and uses refreshed cache',()=>{const s=read('sw.js');assert.match(s,/autonomy\.js/);assert.match(s,/jarvis-v57/);});
+test('brain exposes autonomous tools in its default tool set',()=>{const s=read('app.js');for(const name of ['dependency_install','tool_test','tool_rollback','skill_rollback','library_status','jarvis_self_check','library_sync'])assert.match(s,new RegExp("'"+name+"'"));});
+test('service worker precaches autonomy module and uses refreshed cache',()=>{const s=read('sw.js');assert.match(s,/autonomy\.js/);assert.match(s,/jarvis-v58/);});
+
+test('every web, Android WebView and desktop client checks the same hosted release',()=>{const s=read('index.html'),v=JSON.parse(read('version.json'));assert.match(s,/window\.APP_V = '58'/);assert.equal(v.v,'58');assert.match(read('sw.js'),/jarvis-v58/);});
+test('shared library sync and self-check run automatically after JARVIS wakes',()=>{const s=read('autonomy.js');assert.match(s,/J\.wakeHooks/);assert.match(s,/selfCheck\(true\)/);assert.match(s,/15\*60\*1000/);});
