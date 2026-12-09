@@ -477,7 +477,11 @@ let lastAbsent = Date.now(), greeted = false;
 let eyesStarting = null, eyesCancel = false;
 async function startEyes() {
   if (J.vision?.ready) return J.vision;
-  if (eyesStarting) return eyesStarting;
+  if (eyesStarting) {
+    if (!eyesCancel) return eyesStarting;
+    await eyesStarting.catch(() => {});
+    return startEyes();
+  }
   eyesCancel = false;
   $('#btnEye').classList.add('on'); setState(state, 'Opening my eyes');
   eyesStarting = (async () => {
