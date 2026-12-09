@@ -40,7 +40,7 @@ export async function startVision(J, { hands = true } = {}) {
       const r = await human.detect(video);
       const f = r.face?.[0];
       if (f && f.faceScore > .5) {
-        lastSeen = Date.now(); V.frameAt = lastSeen; V.present = true; V.face = f;
+        lastSeen = Date.now(); V.frameAt = lastSeen; V.frameFace = true; V.present = true; V.face = f;
         const em = (f.emotion || []).sort((a, b) => b.score - a.score)[0];
         if (em) { V.emotion = em.emotion; V.emotionScore = +em.score.toFixed(2); }
         V.age = f.age ? Math.round(f.age) : null; V.gender = f.gender ? `${f.gender} (${Math.round(f.genderScore * 100)}%)` : null;
@@ -49,7 +49,7 @@ export async function startVision(J, { hands = true } = {}) {
         if (f.embedding?.length) V.identity = identify(J, f.embedding);
         const [x, y, w, h] = f.boxRaw; // 0..1, mirrored for the robot's point of view
         Face.look(-((x + w / 2) * 2 - 1) * 1.3, ((y + h / 2) * 2 - 1) * 1.2);
-      } else { V.frameAt = Date.now(); if (Date.now() - lastSeen > 2500) { V.present = false; V.face = null; Face.untrack(); } }
+      } else { V.frameAt = Date.now(); V.frameFace = false; if (Date.now() - lastSeen > 2500) { V.present = false; V.face = null; Face.untrack(); } }
       if (V.present !== wasPresent) { wasPresent = V.present; J.onPresence?.(V.present); }
       J.onVision?.(V);
     } catch (e) { V.error = e.message; }
