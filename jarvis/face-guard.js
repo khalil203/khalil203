@@ -9,7 +9,7 @@
     const fresh = frameAt > lastFrameAt;
     if (fresh) {
       lastFrameAt = frameAt;
-      frames.push({ at: now, live: Number(V.live) || 0, real: Number(V.real) || 0 });
+      frames.push({ at: now, live: V.frameFace === true && V.present ? Number(V.live) || 0 : 0, real: V.frameFace === true && V.present ? Number(V.real) || 0 : 0 });
       frames = frames.filter(x => now - x.at <= WINDOW_MS).slice(-6);
     }
     const recent = frames.filter(x => now - x.at <= WINDOW_MS);
@@ -17,7 +17,7 @@
     return { fresh, live, samples: recent.length };
   }
   function matches(V, owner, live) {
-    return !!(V && V.present && V.identity && V.identity.name === owner &&
+    return !!(V && V.present && V.frameFace === true && V.identity && V.identity.name === owner &&
       Number(V.identity.score) >= 0.55 && live === true);
   }
   window.JarvisFaceGuard = Object.freeze({ reset, observe, matches, WINDOW_MS, MIN_LIVE, MIN_REAL });
