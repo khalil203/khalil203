@@ -34,3 +34,5 @@ test('engineering audit documents remaining security and device-test limits',()=
 test('self source changes always require explicit confirmation',()=>{const s=read('ext.js');assert.ok((s.match(/if \(!await J\.confirm/g)||[]).length>=3);});
 
 test('camera permission and face-model startup have bounded waits',()=>{const s=read('vision.js');assert.ok(s.includes('25000'));assert.ok(s.includes('45000'));assert.ok(s.includes('Camera permission timed out'));assert.ok(s.includes('Face model loading timed out'));});
+
+test('camera startup handles unsupported mediaDevices APIs',()=>{const s=read('vision.js');assert.ok(s.includes('navigator.mediaDevices?.getUserMedia'));assert.ok(s.includes('Camera access is not supported'));});
