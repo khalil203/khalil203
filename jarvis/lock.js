@@ -92,11 +92,11 @@
   async function scanRemote(V) {
     const url = st().cloudUrl || CLOUD; const started = Date.now(); let lastFrame = 0;
     for (let t = 0; !unlocked && Date.now() - started < 60000; t++) {
-      const embs = [];
+      const embs = [], liveness = [];
       while (embs.length < 2) {
         await sleep(120); if (document.hidden) { await sleep(500); continue; }
         const sample = observe(V);
-        if (sample.fresh && V.present && V.embedding && sample.live && V.frameAt !== lastFrame) { embs.push(V.embedding); lastFrame = V.frameAt; }
+        if (sample.fresh && V.present && V.embedding && sample.live && V.frameAt !== lastFrame) { embs.push(V.embedding); liveness.push([V.live, V.real]); lastFrame = V.frameAt; }
         progress(V.present ? 0.25 + embs.length * 0.2 : 0); if (embs.length < 2) say(tip(V, t++));
       }
       const wait = 10000 - (Date.now() - lastAsk); if (wait > 0) { say('Scanning…'); await sleep(wait); }   // the cloud allows 6 checks a minute
@@ -105,7 +105,7 @@
         const challengeResponse = await fetch(url + '/vault/challenge', { method: 'POST', signal: AbortSignal.timeout(10000) });
         if (!challengeResponse.ok) { say('Cloud challenge unavailable…'); await sleep(1200); continue; }
         const challenge = await challengeResponse.json();
-        const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ challengeId: challenge.challengeId, embeddings: embs, live: V.live, real: V.real }), signal: AbortSignal.timeout(45000) });
+        const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ challengeId: challenge.challengeId, embeddings: embs, live: Math.min(...liveness.map(x => x[0])), real: Math.min(...liveness.map(x => x[1])) }), signal: AbortSignal.timeout(45000) });
         if (r.ok) { const k = await r.json(); say('Opening your brain…'); progress(0.9); await J.openWithKey(k.gistId, k.brainKey, k.raw); return true; }
         say(r.status === 403 ? 'Face not recognised' : 'Waking your cloud…');
       } catch { say('Waking your cloud…'); }
