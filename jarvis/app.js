@@ -257,7 +257,9 @@ async function ask(text) {
 /* ── Audio: one context, mic level, speech queue ── */
 let actx, micStream, micAnalyser, micLevel = 0, noise = .01, outAnalyser;
 async function initAudio(withMic = true) {
-  actx ||= new AudioContext();
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error('Audio is not supported in this browser.');
+  actx ||= new AudioContextClass();
   if (actx.state === 'suspended') { await Promise.race([actx.resume(), sleep(400)]); if (actx.state === 'suspended') ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => actx.resume(), { once: true })); }
   if (!micAnalyser) {
     micAnalyser = actx.createAnalyser(); micAnalyser.fftSize = 1024;
@@ -267,13 +269,29 @@ async function initAudio(withMic = true) {
   if (withMic) await openMic();
 }
 // The real microphone is only open while the mic is ON — turning it off releases it completely (the phone's mic light goes off)
-let micSrc = null;
+let micSrc = null, micOpening = null, micGeneration = 0;
 async function openMic() {
   if (micStream) return;
-  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  micSrc = actx.createMediaStreamSource(micStream); micSrc.connect(micAnalyser);
+  if (micOpening) return micOpening;
+  const generation = micGeneration;
+  const opening = (async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (generation !== micGeneration) { stream.getTracks().forEach(t => t.stop()); return; }
+    try {
+      const source = actx.createMediaStreamSource(stream);
+      source.connect(micAnalyser);
+      micStream = stream; micSrc = source;
+    } catch (e) { stream.getTracks().forEach(t => t.stop()); throw e; }
+  })();
+  micOpening = opening;
+  try { await opening; }
+  finally { if (micOpening === opening) micOpening = null; }
 }
-function closeMic() { try { micStream?.getTracks().forEach(t => t.stop()); micSrc?.disconnect(); } catch {} micStream = null; micSrc = null; micLevel = 0; }
+function closeMic() {
+  micGeneration++; micOpening = null;
+  try { J.listenAbort?.abort(); J.listenAbort = null; micStream?.getTracks().forEach(t => t.stop()); micSrc?.disconnect(); } catch {}
+  micStream = null; micSrc = null; micLevel = 0;
+}
 let loudSince = 0;
 // Phones: the mic is released while JARVIS talks. Keeping it open makes Android switch to call audio (noisy, quiet)
 // and lets JARVIS hear itself, which cut sentences off. It reopens the moment he stops talking.
@@ -363,8 +381,10 @@ async function pump() {
 /* ── Listening: voice activity → Groq Whisper (Thai + English) ── */
 let micOn = false;
 async function listenOnce(maxWaitMs = 15000) {
-  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  if (!window.MediaRecorder) { J.add('e', 'Voice recording is not supported here. Use the text input or another browser.'); setMic(false); return ''; }
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
   if (!micStream) { if (!micOn) return ''; try { await openMic(); } catch { await sleep(1000); return ''; } }
+  if (!micStream || !micOn) return '';
   const rec = new MediaRecorder(micStream, mime ? { mimeType: mime } : {}); const chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   rec.start(200); setState('listening', J.S.settings.wake ? 'Say "Jarvis…"' : 'Listening');
@@ -383,7 +403,16 @@ async function listenOnce(maxWaitMs = 15000) {
   fd.append('file', new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), (rec.mimeType || '').includes('mp4') ? 'a.mp4' : 'a.webm');
   fd.append('model', 'whisper-large-v3-turbo'); fd.append('response_format', 'verbose_json');
   if (J.S.settings.lang) fd.append('language', J.S.settings.lang);
-  const r = await fetch(GROQ + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + J.S.settings.key }, body: fd });
+  if (!micOn) return '';
+  const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 30000);
+  J.listenAbort = controller;
+  let r;
+  try {
+    r = await fetch(GROQ + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + J.S.settings.key }, body: fd, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+    if (J.listenAbort === controller) J.listenAbort = null;
+  }
   if (!r.ok) throw new Error('Whisper ' + r.status + ': ' + (await r.text()).slice(0, 200));
   const w = await r.json();
   const segs = (w.segments || []).filter(g => g.no_speech_prob < .5 && g.avg_logprob > -.9);   // drop noise / hallucinated segments
@@ -403,16 +432,27 @@ async function conversation() {
       if (/^(stop|be quiet|quiet|shut up|enough)[.!]?$/i.test(t)) { J.stopSpeaking(); continue; }
       if (/^(goodbye|bye|go to sleep|sleep|that'?s all|stop listening|mute|mic off|turn off (the )?mic(rophone)?|ปิดไมค์)[.!]?$/i.test(t)) { setMic(false); J.say('Mic off. Tap the mic or type when you need me, Sir.'); break; }
       J.add('u', t); heard(t); caption(''); await ask(t);
-    } catch (e) { J.add('e', e.message); await sleep(1500); }
+    } catch (e) { if (micOn && e.name !== 'AbortError') J.add('e', e.message); if (micOn) await sleep(1500); }
   }
 }
-let looping = false;
+let looping = false, micToggle = 0;
 async function setMic(on, remember = true) {
-  if (on) { try { await initAudio(); } catch (e) { J.add('e', 'Microphone blocked: allow microphone access for JARVIS, then tap the mic again.'); on = false; } }
+  const ticket = ++micToggle;
+  if (on) {
+    try { await initAudio(); }
+    catch (e) {
+      if (ticket !== micToggle) return;
+      J.add('e', 'Microphone blocked: allow microphone access for JARVIS, then tap the mic again.');
+      on = false;
+    }
+  }
+  if (ticket !== micToggle) return; // a newer tap always wins over an older permission prompt
   micOn = on; micBtn();
-  if (remember) { J.S.settings.micAuto = on; J.save(); }        // JARVIS remembers whether you like the mic on
-  if (on) { if (!looping) { looping = true; conversation().finally(() => { looping = false; if (micOn) setMic(true, false); }); } if (!busy && !speaking) setState('listening'); }
-  else { closeMic(); if (!busy) setState(speaking ? 'speaking' : 'idle'); }
+  if (remember) { J.S.settings.micAuto = on; J.save(); }
+  if (on) {
+    if (!looping) { looping = true; conversation().finally(() => { looping = false; if (micOn) setMic(true, false); }); }
+    if (!busy && !speaking) setState('listening');
+  } else { closeMic(); if (!busy) setState(speaking ? 'speaking' : 'idle'); }
 }
 
 /* ── Confirm by voice, gesture or tap ── */
