@@ -11,20 +11,25 @@ export async function startVision(J, { hands = true } = {}) {
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   video.className = 'hidden-cam';
   document.body.appendChild(video);
-  const humanP = import(HUMAN);                                  // start downloading the face model while the camera opens
-  video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } }, audio: false });
-  await video.play();
-  V.video = video; J.onCamStream?.(video);                       // preview appears now, before the AI is ready
-
-  const { default: Human } = await humanP;
-  const human = new Human({
-    modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/models/',
-    backend: 'webgl', cacheSensitivity: 0, filter: { enabled: true, equalization: true },
-    face: { enabled: true, detector: { rotation: false, maxDetected: 1, return: false }, mesh: { enabled: true }, iris: { enabled: false },
-            description: { enabled: true }, emotion: { enabled: true }, antispoof: { enabled: true }, liveness: { enabled: true } },
-    body: { enabled: false }, hand: { enabled: false }, object: { enabled: false }, gesture: { enabled: false }, segmentation: { enabled: false },
+  // Start model download AND GPU initialization while the camera permission prompt is open.
+  const humanP = import(HUMAN).then(async ({ default: Human }) => {
+    const human = new Human({
+      modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/models/',
+      backend: 'webgl', cacheSensitivity: 0, filter: { enabled: true, equalization: true },
+      face: { enabled: true, detector: { rotation: false, maxDetected: 1, return: false }, mesh: { enabled: true }, iris: { enabled: false },
+              description: { enabled: true }, emotion: { enabled: true }, antispoof: { enabled: true }, liveness: { enabled: true } },
+      body: { enabled: false }, hand: { enabled: false }, object: { enabled: false }, gesture: { enabled: false }, segmentation: { enabled: false },
+    });
+    await human.load();
+    return human;
   });
-  await human.load();                         // no separate warm-up: the first real scan warms it up
+  const cameraP = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
+  video.srcObject = await cameraP;
+  await video.play();
+  V.video = video; J.onCamStream?.(video);
+  const human = await humanP;
+  // Warm the inference graph on a real frame so the first authentication frame is not the slow one.
+  await human.detect(video);
   V.human = human;
 
   // ── face loop ~6 fps
@@ -35,7 +40,7 @@ export async function startVision(J, { hands = true } = {}) {
       const r = await human.detect(video);
       const f = r.face?.[0];
       if (f && f.faceScore > .5) {
-        lastSeen = Date.now(); V.present = true; V.face = f;
+        lastSeen = Date.now(); V.frameAt = lastSeen; V.present = true; V.face = f;
         const em = (f.emotion || []).sort((a, b) => b.score - a.score)[0];
         if (em) { V.emotion = em.emotion; V.emotionScore = +em.score.toFixed(2); }
         V.age = f.age ? Math.round(f.age) : null; V.gender = f.gender ? `${f.gender} (${Math.round(f.genderScore * 100)}%)` : null;
@@ -44,11 +49,11 @@ export async function startVision(J, { hands = true } = {}) {
         if (f.embedding?.length) V.identity = identify(J, f.embedding);
         const [x, y, w, h] = f.boxRaw; // 0..1, mirrored for the robot's point of view
         Face.look(-((x + w / 2) * 2 - 1) * 1.3, ((y + h / 2) * 2 - 1) * 1.2);
-      } else if (Date.now() - lastSeen > 2500) { V.present = false; V.face = null; Face.untrack(); }
+      } else { V.frameAt = Date.now(); if (Date.now() - lastSeen > 2500) { V.present = false; V.face = null; Face.untrack(); } }
       if (V.present !== wasPresent) { wasPresent = V.present; J.onPresence?.(V.present); }
       J.onVision?.(V);
     } catch (e) { V.error = e.message; }
-    setTimeout(faceLoop, J.scanning ? 120 : document.hidden ? 2000 : J.PHONE ? 1500 : 600);   // light on phones once unlocked
+    setTimeout(faceLoop, J.scanning ? 90 : document.hidden ? 2000 : J.PHONE ? 1500 : 600);   // light on phones once unlocked
   };
 
   // ── hands: loaded in the background after face is ready; tracking slows down when no hand is seen
