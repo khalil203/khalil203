@@ -119,6 +119,7 @@
       const merged = await J.llmText(`You are the Commander. Goal: "${goal}".\nYour team's work:\n${plan.map((p, i) => `## ${p.role} — ${p.task}\n${results[i]}`).join('\n\n')}\n\nWrite the final deliverable for Linko: clear, specific, ready to use, free tools only. Remove anything not supported by the team's sources; keep useful links. Then add a line "Next step:" with the single most valuable action.`);
       const title = 'Team: ' + goal.slice(0, 60);
       try { await JT.runTool('note_save', { title, body: merged, tags: 'team' }, J); } catch {}
+      J.hud?.open('note', { title, content: merged });            // show the result in a window
       return `Team finished (saved as note "${title}"). Summarise it out loud in 2-3 sentences; the full text is in the note:\n\n${merged.slice(0, 6000)}`;
     },
   };

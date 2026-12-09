@@ -76,6 +76,7 @@ Voice acting: start every English spoken reply with ONE voice direction in squar
     S.lastBriefing ? `Latest thing you learned (${S.lastLearned}): ${S.lastBriefing}` : '',
     `Now: ${new Date().toString()}. ${seen} Laptop bridge: ${bridgeOk ? 'linked' : 'NOT CONNECTED. You have NO laptop access right now. If asked, say it is not connected and that he must run jarvis_bridge.py on the laptop'}.`,
     `DEVICES: you are running on "${J.deviceName?.() || 'this device'}". Control this device with pc_command and his other computers/phones with device_list + device_command (through his cloud). Folders he connected: folder_* tools.`,
+    `WINDOWS: you can put HUD windows on his screen with hud_open (console = live log of your work, monitor = system stats, web = page or search, media = video/audio/image/YouTube, note = your research/results, file = any file). When he asks to show, watch, play, monitor or compare things, open windows; for big research open several (note + web + monitor) and they arrange themselves.`,
     `TEAM & SKILLS: for big jobs (campaigns, business plans, competitor research, launches, multi-part content) use team_run: a Commander with specialist agents. Your skill library holds ${(S.skillLib || []).length + 150}+ free playbooks (Hermes Agent, OpenClaw-style, Anthropic); load one with use_skill when it fits the job, find more with skill_search, add new ones from a link with skill_install.`,
     J.skillHints?.(query) ? `\n# Skill library (load with use_skill if useful)\n${J.skillHints(query)}` : '',
     skills.length ? `\n# Learned skills (follow these)\n${skills.map(s => `- ${s.name}: ${s.instruction}`).join('\n')}` : '',
@@ -165,6 +166,7 @@ function takeSentences(p) {                    // pull finished sentences out of
 }
 
 const TOOL_GROUPS = [
+  [/window|console|monitor|dashboard|terminal|hud|play|video|music|song|audio|image|photo|picture|player|browser|open (a |the )?file|show me|watch|หน้าต่าง|เล่น|วิดีโอ|เพลง|รูป/i, ['hud_open', 'hud_arrange', 'hud_close']],
   [/team|agents|campaign|strategy|business plan|launch|competitor|research|deep dive|full plan|ทีม|แผน|กลยุทธ์|แคมเปญ/i, ['team_run']],
   [/skill|playbook|install|hermes|openclaw|clawhub|agentskills|ทักษะ|สกิล/i, ['skill_search', 'skill_install', 'skill_list']],
   [/learn|research|study|briefing|topic|improve yourself|get smarter|what('s| is) new|news today|เรียนรู้|ค้นคว้า/i, ['learn_now', 'learn_topics', 'todays_briefing']],
@@ -473,7 +475,8 @@ J.onHand = h => {
   if (!h || J.S.settings.hands === false) { cur.hidden = true; $('#vHand').textContent = J.vision ? 'None' : '—'; gestureNow = 'None'; if (J.vision) J.vision.gesture = null; return; }
   const x = Math.min(1, Math.max(0, (h.x - .15) / .7)) * innerWidth, y = Math.min(1, Math.max(0, (h.y - .15) / .6)) * innerHeight;
   cur.hidden = false; cur.style.left = x + 'px'; cur.style.top = y + 'px'; cur.classList.toggle('pinch', h.pinch);
-  if (h.pinch && !pinchWas) { const el = document.elementFromPoint(x, y)?.closest('button,label,a,input,select,.grab,[data-tab]'); el?.click(); el?.focus?.(); }
+  const hudUsed = J.hudHand?.(x, y, h.pinch);                    // pinch on a HUD window = move / scroll / resize it
+  if (h.pinch && !pinchWas && !hudUsed) { const el = document.elementFromPoint(x, y)?.closest('button,label,a,input,select,.grab,[data-tab]'); el?.click(); el?.focus?.(); }
   pinchWas = h.pinch;
   if (h.gesture !== gestureNow) { gestureNow = h.gesture; gestureSince = performance.now(); gestureFired = false; }
   const G = GESTURES[gestureNow];
