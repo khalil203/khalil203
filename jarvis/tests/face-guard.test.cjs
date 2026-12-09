@@ -14,7 +14,7 @@ test('face guard requires two distinct recent live frames', () => {
 });
 
 test('repeated frame cannot satisfy consecutive-frame liveness', () => {
-  const g = makeGuard(), v = { frameAt: 1000, live: .9, real: .9 };
+  const g = makeGuard(), v = { frameAt: 1000, frameFace: true, present: true, live: .9, real: .9 };
   g.observe(v, 1000);
   assert.equal(g.observe(v, 1100).fresh, false);
   assert.equal(g.observe(v, 1100).live, false);
@@ -22,8 +22,8 @@ test('repeated frame cannot satisfy consecutive-frame liveness', () => {
 
 test('stale liveness expires and low scores fail closed', () => {
   const g = makeGuard();
-  g.observe({ frameAt: 1000, live: .9, real: .9 }, 1000);
-  g.observe({ frameAt: 1100, live: .9, real: .9 }, 1100);
+  g.observe({ frameAt: 1000, frameFace: true, present: true, live: .9, real: .9 }, 1000);
+  g.observe({ frameAt: 1100, frameFace: true, present: true, live: .9, real: .9 }, 1100);
   assert.equal(g.observe({ frameAt: 3000, frameFace: true, present: true, live: .9, real: .9 }, 3000).live, false);
   g.reset();
   g.observe({ frameAt: 4000, frameFace: true, present: true, live: .9, real: .2 }, 4000);
