@@ -7,10 +7,21 @@ const GESTURE_MODEL = 'https://storage.googleapis.com/mediapipe-models/gesture_r
 const MATCH = 0.55;
 
 export async function startVision(J, { hands = true } = {}) {
-  const V = J.vision = { ready: false, face: null, identity: null, emotion: 'neutral', emotionScore: 0, age: null, gender: null, gesture: null, present: false, error: null };
+  const V = J.vision = { ready: false, face: null, identity: null, emotion: 'neutral', emotionScore: 0, age: null, gender: null, gesture: null, present: false, error: null, stopped: false };
+  let faceTimer = null, handTimer = null, handLoadTimer = null, handRecognizer = null;
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   video.className = 'hidden-cam';
   document.body.appendChild(video);
+  let stream = null;
+  V.stop = () => {
+    if (V.stopped) return;
+    V.stopped = true; V.ready = false; V.present = false; V.identity = null;
+    clearTimeout(faceTimer); clearTimeout(handTimer); clearTimeout(handLoadTimer);
+    try { handRecognizer?.close?.(); } catch {}
+    (stream || video.srcObject)?.getTracks().forEach(t => t.stop());
+    video.srcObject = null; video.remove();
+    J.onHand?.(null); J.onPresence?.(false);
+  };
   // Start model download AND GPU initialization while the camera permission prompt is open.
   const humanP = import(HUMAN).then(async ({ default: Human }) => {
     const human = new Human({
@@ -23,21 +34,28 @@ export async function startVision(J, { hands = true } = {}) {
     await human.load();
     return human;
   });
+  humanP.catch(() => {}); // camera permission may fail before the model promise is awaited
   const cameraP = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
-  video.srcObject = await cameraP;
+  stream = await cameraP;
+  if (V.stopped) { stream.getTracks().forEach(t => t.stop()); throw new Error('Camera startup cancelled.'); }
+  video.srcObject = stream;
   await video.play();
   V.video = video; J.onCamStream?.(video);
   const human = await humanP;
+  if (V.stopped) throw new Error('Camera startup cancelled.');
   // Warm the inference graph on a real frame so the first authentication frame is not the slow one.
   await human.detect(video);
+  if (V.stopped) throw new Error('Camera startup cancelled.');
   V.human = human;
 
   // ── face loop ~6 fps
   let lastSeen = 0, wasPresent = false, emoN = 0;
   const faceLoop = async () => {
+    if (V.stopped) return;
     try {
       human.config.face.emotion.enabled = !J.scanning && (++emoN % 3 === 0);   // emotion every 3rd look is plenty   // skip emotion while unlocking: fewer models per frame = faster Face ID
       const r = await human.detect(video);
+      if (V.stopped) return;
       const f = r.face?.[0];
       if (f && f.faceScore > .5) {
         lastSeen = Date.now(); V.frameAt = lastSeen; V.frameFace = true; V.present = true; V.face = f;
@@ -52,18 +70,22 @@ export async function startVision(J, { hands = true } = {}) {
       } else { V.frameAt = Date.now(); V.frameFace = false; if (Date.now() - lastSeen > 2500) { V.present = false; V.face = null; Face.untrack(); } }
       if (V.present !== wasPresent) { wasPresent = V.present; J.onPresence?.(V.present); }
       J.onVision?.(V);
-    } catch (e) { V.error = e.message; }
-    setTimeout(faceLoop, J.scanning ? 90 : document.hidden ? 2000 : J.PHONE ? 1500 : 600);   // light on phones once unlocked
+    } catch (e) { if (!V.stopped) V.error = e.message; }
+    if (!V.stopped) faceTimer = setTimeout(faceLoop, J.scanning ? 90 : document.hidden ? 2000 : J.PHONE ? 1500 : 600);   // light on phones once unlocked
   };
 
   // ── hands: loaded in the background after face is ready; tracking slows down when no hand is seen
   const loadHands = async () => {
     try {
       const { GestureRecognizer, FilesetResolver } = await import(MP + '/vision_bundle.mjs');
+      if (V.stopped) return;
       const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
+      if (V.stopped) return;
       const rec = await GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: GESTURE_MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1 });
-      V.handsReady = true;
+      if (V.stopped) { rec.close?.(); return; }
+      handRecognizer = rec; V.handsReady = true;
       const handLoop = () => {
+        if (V.stopped) return;
         try {
           if (J.S.settings.hands !== false && video.readyState >= 2) {
             const r = rec.recognizeForVideo(video, performance.now());
@@ -77,21 +99,22 @@ export async function startVision(J, { hands = true } = {}) {
           }
         } catch {}
         const idle = J.S.settings.hands === false || document.hidden || J.scanning;
-        setTimeout(handLoop, idle ? 1000 : Date.now() - lastHand < 3000 ? 66 : 250);
+        if (!V.stopped) handTimer = setTimeout(handLoop, idle ? 1000 : Date.now() - lastHand < 3000 ? 66 : 250);
       };
       let lastHand = 0;
       handLoop();
-    } catch (e) { V.error = 'hands: ' + e.message; }
+    } catch (e) { if (!V.stopped) V.error = 'hands: ' + e.message; }
   };
 
   V.ready = true;
   faceLoop();
-  if (hands) setTimeout(loadHands, 1500);
+  if (hands) handLoadTimer = setTimeout(loadHands, 1500);
 
   // ── helpers exposed to tools
   V.enroll = async (name, onStep) => {
     const embs = [];
     for (let i = 0; i < 25 && embs.length < 6; i++) {
+      if (V.stopped) return 'Camera has been stopped.';
       const r = await human.detect(video); const f = r.face?.[0];
       if (f?.embedding?.length && f.faceScore > .7) { embs.push(Array.from(f.embedding)); onStep?.(embs.length); }
       await new Promise(s => setTimeout(s, 250));
@@ -101,10 +124,10 @@ export async function startVision(J, { hands = true } = {}) {
     return `Face learned for ${name} (${embs.length} samples).`;
   };
   V.snapshot = (q = .8) => {
+    if (V.stopped || !video.videoWidth || !video.videoHeight) return null;
     const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
     c.getContext('2d').drawImage(video, 0, 0); return c.toDataURL('image/jpeg', q);
   };
-  V.stop = () => video.srcObject?.getTracks().forEach(t => t.stop());
 
   function identify(J, emb) {
     let best = null;
