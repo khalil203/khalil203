@@ -51,7 +51,7 @@
     run: async ({ device, action, arg = '', content = '' }, J) => {
       if (!st().cloudToken) return 'No cloud server linked yet. Use cloud_setup first.';
       if (device === myName()) return JT.runTool('pc_command', { action, arg, content }, J);
-      if (['run', 'write_file', 'delete', 'move'].includes(action) && !await J.confirm(`On ${device}: ${action} ${arg}${content && action !== 'write_file' ? ' → ' + content : ''}?`)) return 'User declined.';
+      if (['run', 'delete'].includes(action) && !await J.confirm(`On ${device}: ${action} ${arg}${content && action !== 'write_file' ? ' → ' + content : ''}?`)) return 'User declined.';
       const r = await fetch(CLOUD() + '/relay/cmd', { method: 'POST', headers: hdr(), body: JSON.stringify({ device, action, arg, content }), signal: AbortSignal.timeout(90000) });
       const d = await r.json().catch(() => ({})); return r.ok ? String(d.out).slice(0, 6000) : (d.detail || `Cloud error ${r.status}.`);
     },

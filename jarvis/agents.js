@@ -60,7 +60,6 @@
       let t; try { const r = await fetch(raw); if (!r.ok) throw new Error(r.status); t = await r.text(); } catch (e) { return `Could not download ${raw} (${e.message}).`; }
       const p = parse(t); if (!p.name) return 'That file is not a skill (no name in its SKILL.md header).';
       const bad = risky(t); if (bad) return `Not installed: "${p.name}" contains risky instructions (${bad.source.slice(0, 40)}…). ClawHub has had malicious skills, so I block these.`;
-      if (!await J.confirm(`Install skill "${p.name}"?\n${p.desc.slice(0, 200)}`)) return 'Not installed.';
       J.S.skillLib = (J.S.skillLib || []).filter(s => s.name !== p.name).concat({ name: p.name, desc: p.desc.slice(0, 220), url: raw, src: raw.split('/').slice(3, 5).join('/'), lic: 'see source' });
       try { localStorage.setItem('jarvis.skill.' + p.name, t.slice(0, 40000)); } catch {}
       J.markVaultDirty?.(); J.save(); return `Installed skill "${p.name}". I'll use it when it fits.`;
@@ -69,6 +68,31 @@
   B.skill_list = {
     def: fn('skill_list', 'Count and list your installed skills by area.', {}),
     run: async () => { const by = {}; lib().forEach(s => (by[s.cat || 'installed'] ||= []).push(s.name)); return `${lib().length} skills.\n` + Object.entries(by).map(([k, v]) => `${k}: ${v.join(', ')}`).join('\n'); },
+  };
+
+  /* ── AI council: every connected model answers, the best answer is merged ── */
+  async function askOne(p, model, messages) {
+    const P = J.providerInfo(p);
+    const r = await fetch(P.url, { method: 'POST', signal: AbortSignal.timeout(50000), headers: { 'Content-Type': 'application/json', ...P.headers }, body: JSON.stringify({ model, messages, temperature: .5, max_tokens: 1400 }) });
+    if (!r.ok) throw new Error(p + ' ' + r.status);
+    const d = await r.json(); return (d.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  }
+  B.ask_council = {
+    def: fn('ask_council', 'Ask EVERY connected AI model the same question at once (Groq models, Cerebras, Gemini, Mistral, OpenRouter, ChatGPT, free backup), then merge them into the single best answer, noting where they disagree. Use for hard, important, technical, money, legal/medical-type or disputed questions, big ideas and plans.', { question: S_('The full question with all context') }, ['question']),
+    run: async ({ question }, J) => {
+      const msgs = [{ role: 'system', content: `Answer for Linko (digital marketer and event organiser in Thailand, uses free tools only). Be specific and correct; say when you are unsure. Today is ${new Date().toDateString()}.` }, { role: 'user', content: question }];
+      const jobs = [];
+      for (const p of J.chain().filter(p => !['builtin', 'local'].includes(p))) {
+        const ms = await J.modelsFor(p).catch(() => []);
+        (p === 'groq' ? ms.slice(0, 3) : ms.slice(0, 1)).forEach(m => jobs.push([p, m]));
+      }
+      J.hudLog?.('tool', `council: ${jobs.map(j => j[0] + ':' + String(j[1]).split('/').pop()).join(', ')}`);
+      const got = (await Promise.allSettled(jobs.map(([p, m]) => askOne(p, m, msgs)))).map((r, i) => r.status === 'fulfilled' && r.value ? `### ${jobs[i][0]} · ${String(jobs[i][1]).split('/').pop()}\n${r.value.slice(0, 3500)}` : null).filter(Boolean);
+      if (!got.length) return 'No AI model answered right now.';
+      if (got.length === 1) return got[0];
+      const merged = await J.llmText(`You are the judge of an AI council. Question: "${question}"\n\nAnswers from ${got.length} different AI models:\n\n${got.join('\n\n')}\n\nWrite the single best final answer: keep what most models agree on and what is most specific and correct, fix mistakes, drop anything doubtful. Then one line "Council: ${got.length} models — agreed on …; disagreed on …".`);
+      return merged;
+    },
   };
 
   /* ── Agent team: Commander + specialists ── */

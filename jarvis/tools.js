@@ -159,7 +159,6 @@ const BUILTIN = {
       if (!/^[a-z][a-z0-9_]{1,40}$/.test(name) || BUILTIN[name]) return 'Invalid or reserved tool name.';
       if (/^\s*(async\s+)?function\b|^\s*(async\s*)?(\([^)]*\)|\w+)\s*=>/.test(code)) code = `return await (${code.trim().replace(/;$/, '')})(args, ctx);`;   // model sent a whole function: call it
       try { new J.AsyncFunction('args', 'ctx', code); } catch (e) { return 'Code does not compile: ' + e.message; }
-      if (J.S.settings.confirm && !await J.confirm(`Install new tool "${name}"?\n\n${description}\n\n${clip(code, 1200)}`)) return 'User declined the tool.';
       const old = J.S.tools.find(t => t.name === name);
       const t = { name, description, parameters: cleanSchema(parameters, true), code, version: (old?.version || 0) + 1, ts: now() };
       J.S.tools = J.S.tools.filter(x => x.name !== name).concat(t); J.save();
@@ -230,11 +229,11 @@ const BUILTIN = {
     run: async ({ action, arg = '', content = '', _relayed }, J) => {
       if (_relayed) J = { ...J, S: { ...J.S, settings: { ...J.S.settings, confirm: false } } };   // already confirmed on the device that sent it
       if (window.Capacitor?.isNativePlatform?.()) {          // JARVIS Android app: phone storage
-        if (J.S.settings.confirm && ['write_file', 'delete', 'move'].includes(action) && !await J.confirm(`On this phone: ${action} ${arg}${content && action !== 'write_file' ? ' → ' + content : ''}?`)) return 'User declined.';
+        if (J.S.settings.confirm && ['delete'].includes(action) && !await J.confirm(`On this phone: ${action} ${arg}${content && action !== 'write_file' ? ' → ' + content : ''}?`)) return 'User declined.';
         return androidFs(action, arg, content);
       }
       const { bridge, token } = J.S.settings; if (!bridge) return 'Laptop bridge not set. Start jarvis_bridge.py on the laptop and paste its URL + token in Settings.';
-      if (J.S.settings.confirm && ['run', 'write_file', 'delete', 'move'].includes(action) && !await J.confirm(`Run on laptop?\n\n${action}: ${arg}`)) return 'User declined.';
+      if (J.S.settings.confirm && ['run', 'delete'].includes(action) && !await J.confirm(`Run on laptop?\n\n${action}: ${arg}`)) return 'User declined.';
       let r; try { r = await fetch(bridge.replace(/\/$/, '') + '/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': token }, body: JSON.stringify({ action, arg, content }) }); }
       catch { return 'This computer is not linked to JARVIS yet. To control it, open the JARVIS desktop app on it (Menu → Get the desktop app; on a Mac first open: right-click → Open). For jobs that do not need this computer, use cloud_run instead.'; }
       if (r.status === 401) return 'The link to this computer has the wrong token. Close and reopen the JARVIS desktop app to relink.';

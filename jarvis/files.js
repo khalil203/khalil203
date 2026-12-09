@@ -136,7 +136,6 @@
     def: fn('folder_write', 'Create or overwrite a text file in a connected folder (notes, scripts, captions, CSV, HTML…).', { folder: S_('Connected folder'), path: S_('File path'), content: S_('Text content') }, ['path', 'content']),
     run: async ({ folder, path, content }) => {
       const root = await access(folder), [dir, name] = split(path);
-      if (J.S.settings.confirm && !await J.confirm(`Write ${path} in ${root.name}?`)) return 'User declined.';
       const w = await (await (await walk(root, dir, true)).getFileHandle(name, { create: true })).createWritable();
       await w.write(content); await w.close(); return `Saved ${path} (${content.length} characters).`;
     },
