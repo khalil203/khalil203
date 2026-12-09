@@ -102,7 +102,10 @@
       const wait = 10000 - (Date.now() - lastAsk); if (wait > 0) { say('Scanning…'); await sleep(wait); }   // the cloud allows 6 checks a minute
       lastAsk = Date.now(); say('Checking with your cloud…'); progress(0.75);
       try {
-        const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeddings: embs, live: V.live, real: V.real }), signal: AbortSignal.timeout(45000) });
+        const challengeResponse = await fetch(url + '/vault/challenge', { method: 'POST', signal: AbortSignal.timeout(10000) });
+        if (!challengeResponse.ok) { say('Cloud challenge unavailable…'); await sleep(1200); continue; }
+        const challenge = await challengeResponse.json();
+        const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ challengeId: challenge.challengeId, embeddings: embs, live: V.live, real: V.real }), signal: AbortSignal.timeout(45000) });
         if (r.ok) { const k = await r.json(); say('Opening your brain…'); progress(0.9); await J.openWithKey(k.gistId, k.brainKey, k.raw); return true; }
         say(r.status === 403 ? 'Face not recognised' : 'Waking your cloud…');
       } catch { say('Waking your cloud…'); }
