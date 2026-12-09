@@ -13,7 +13,7 @@ const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.h
 
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
-              city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', mistralKey: '', builtinModel: 'off', syncPass: '', hfToken: '', cloudUrl: '', cloudToken: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
+              city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', mistralKey: '', builtinModel: 'off', syncPass: '', hfToken: '', cloudUrl: '', cloudToken: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'device', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
   memory: [], notes: [], tasks: [], reminders: [], skills: [], skillLib: [], tools: [], dependencies: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
 const J = {
@@ -187,11 +187,39 @@ const TOOL_GROUPS = [
 ];
 const CORE_TOOLS = ['get_datetime', 'get_weather', 'web_search', 'read_webpage', 'remember', 'recall', 'note_save', 'task_add', 'task_list', 'task_done', 'set_reminder', 'see_user', 'express', 'open_url', 'ask_ai', 'ask_council', 'use_skill', 'skill_search', 'create_tool', 'show_tool_code', 'cloud_run', 'skill_install', 'dependency_install', 'tool_test', 'tool_rollback', 'skill_rollback', 'library_status', 'jarvis_self_check', 'library_sync', 'all_tools'];
 JT.BUILTIN.all_tools = { def: { type: 'function', function: { name: 'all_tools', description: 'Unlock your full tool belt (laptop, files, GitHub, self-upgrade, webhooks, tool building, camera vision…) when the tools you see are not enough.', parameters: { type: 'object', properties: {} } } }, run: async () => 'All tools unlocked for this request.' };
+const ROUTE_ALIASES = [
+  [/เปิด|เริ่ม|launch|open|start|turn on|enable/i, 'open launch start activate connect turn on enable camera microphone device app window'],
+  [/ปิด|หยุด|close|stop|turn off|disable/i, 'close stop disable turn off disconnect microphone camera app process'],
+  [/ค้นหา|หา|search|find|look up|research/i, 'search find web research browse read webpage files'],
+  [/สร้าง|ทำ|เขียน|build|create|make|write|generate/i, 'create build write generate tool file note task content'],
+  [/แก้|ปรับ|อัปเดต|ซ่อม|fix|edit|update|repair|upgrade/i, 'edit update fix repair upgrade self patch code settings'],
+  [/ลบ|delete|remove|erase/i, 'delete remove trash file task memory'],
+  [/จำ|บันทึก|remember|save|note/i, 'remember save note memory recall'],
+  [/เรียนรู้|ฝึก|learn|study|improve/i, 'learn study skill install reflect improve'],
+  [/ส่ง|โพสต์|แชร์|send|post|publish|share/i, 'send post publish share message email social'],
+  [/ควบคุม|สั่งงาน|จัดการ|control|manage|operate|run|execute/i, 'control manage operate run execute device computer phone app'],
+  [/กล้อง|ใบหน้า|สแกน|camera|face|scan/i, 'camera face vision biometric scanner'],
+  [/ไมค์|เสียง|พูด|ฟัง|microphone|voice|speak|listen|audio/i, 'microphone voice speech audio speak listen transcribe'],
+  [/ไฟล์|โฟลเดอร์|เอกสาร|folder|file|document/i, 'folder file document read write list directory'],
+  [/มือถือ|โทรศัพท์|คอม|computer|phone|android|desktop|device/i, 'device phone android desktop computer pc bridge'],
+  [/งาน|เตือน|task|remind|schedule/i, 'task reminder schedule calendar'],
+  [/เว็บไซต์|เว็บ|ลิงก์|website|web|url|browser/i, 'web website browser url webpage search']
+];
 function toolsFor(text, full) {
   const all = JT.toolDefs(J); if (full) return all.filter(t => t.function.name !== 'all_tools');
   const ctx = text + ' ' + J.S.history.slice(-3).map(h => h.content).join(' ');
-  const want = new Set(CORE_TOOLS); TOOL_GROUPS.forEach(([re, names]) => re.test(ctx) && names.forEach(n => want.add(n)));
-  J.S.tools.forEach(t => want.add(t.name));                    // your own built tools are always available
+  const expanded = ROUTE_ALIASES.reduce((q, [re, words]) => re.test(ctx) ? q + ' ' + words : q, ctx);
+  const tokens = new Set((expanded.toLowerCase().match(/[a-z0-9_]{3,}|[\\u0E00-\\u0E7F]{2,}/g) || []));
+  const want = new Set(CORE_TOOLS);
+  TOOL_GROUPS.forEach(([re, names]) => re.test(expanded) && names.forEach(n => want.add(n)));
+  J.S.tools.forEach(t => want.add(t.name));
+  const ranked = all.map(t => {
+    const f = t.function, hay = (f.name + ' ' + (f.description || '')).toLowerCase();
+    let score = 0;
+    for (const token of tokens) if (hay.includes(token)) score += f.name.includes(token) ? 3 : 1;
+    return { name: f.name, score };
+  }).filter(x => x.score >= 2).sort((x,y) => y.score-x.score).slice(0, 18);
+  ranked.forEach(x => want.add(x.name));
   return all.filter(t => want.has(t.function.name));
 }
 
@@ -329,53 +357,97 @@ const chunks = (t, max) => { const out = []; while (t.length > max) { let i = Ma
 let tone = '', toneAt = 0, orpheusOff = 0;
 const nativeTTS = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.TextToSpeech;   // the phone's own voice (Android app)
 J.say = text => {
-  let raw = String(text); const m = raw.match(/^\s*\[([a-z][a-z ]{1,22})\]/i);
-  if (m) { tone = m[1]; toneAt = Date.now(); } else if (Date.now() - toneAt > 20000) tone = '';   // keep the reply's mood for its next lines
+  let raw = String(text); const m = raw.match(/^\\s*\\[([a-z][a-z ]{1,22})\\]/i);
+  if (m) { tone = m[1]; toneAt = Date.now(); } else if (Date.now() - toneAt > 20000) tone = '';
   const clean = cleanForSpeech(raw.replace(DIR, '')); if (!clean) return;
-  const thai = /[฀-๿]/.test(clean), eng = J.S.settings.voiceEngine;
-  const useOrpheus = !thai && eng === 'orpheus' && J.S.settings.key && Date.now() > orpheusOff;
+  const thai = /[\\u0E00-\\u0E7F]/.test(clean), eng = J.S.settings.voiceEngine || 'device';
+  const useOrpheus = !PHONE && !thai && eng === 'orpheus' && J.S.settings.key && Date.now() > orpheusOff;
   for (const part of useOrpheus ? chunks(clean, 185 - tone.length) : [clean]) {
     const item = { text: part, thai };
     if (useOrpheus) item.audio = J.orpheus((tone ? `[${tone}] ` : '') + part, actx).catch(e => {
-      if (/429|limit/.test(e.message)) { orpheusOff = Date.now() + 3600e3; if (!hdReady && !PHONE && (navigator.deviceMemory || 4) >= 8) enableHD(); }   // the big in-browser voice would freeze a phone   // out of free voice for now: switch to the free in-browser HD voice
-      return hdReady ? HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null) : null; });
-    else if (!thai && hdReady && (eng === 'kokoro' || eng === 'orpheus')) item.audio = HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null);   // synthesize ahead while earlier lines play
+      if (/429|limit/.test(e.message)) orpheusOff = Date.now() + 3600e3;
+      return hdReady ? HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null) : null;
+    });
+    else if (!PHONE && !thai && hdReady && eng === 'kokoro') item.audio = HD.synth(part, J.S.settings.hdVoice, actx).catch(() => null);
     queue.push(item);
   }
   if (!speaking) pump();
 };
+async function speakNative(item) {
+  const plugin = nativeTTS();
+  if (!plugin?.speak) return false;
+  let timer;
+  try {
+    await Promise.race([
+      plugin.speak({ text: item.text, lang: item.thai ? 'th-TH' : 'en-GB', rate: 1, pitch: 1, volume: 1 }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Native speech timed out')), Math.max(10000, item.text.length * 180)); })
+    ]);
+    return true;
+  } catch {
+    try { await plugin.stop?.(); } catch {}
+    return false;
+  } finally { clearTimeout(timer); }
+}
+async function speakBrowser(item) {
+  if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) return false;
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(item.text), v = bestVoice(item.thai);
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = item.thai ? 'th-TH' : 'en-GB';
+    u.rate = Math.max(.85, Math.min(1.15, +J.S.settings.rate || 1));
+    let started = false, settled = false;
+    const finish = ok => { if (settled) return; settled = true; clearTimeout(startTimer); clearTimeout(endTimer); resolve(ok); };
+    const startTimer = setTimeout(() => { if (!started) { try { speechSynthesis.cancel(); } catch {} finish(false); } }, 3500);
+    const endTimer = setTimeout(() => { try { speechSynthesis.cancel(); } catch {} finish(started); }, Math.max(12000, item.text.length * 220));
+    u.onstart = () => { started = true; clearTimeout(startTimer); };
+    u.onend = () => finish(true);
+    u.onerror = () => finish(false);
+    try { speechSynthesis.resume(); speechSynthesis.speak(u); } catch { finish(false); }
+  });
+}
 J.speak = text => { J.say(text); return new Promise(r => speaking ? drainWaiters.push(r) : r()); };
 J.stopSpeaking = () => {
-  queue = []; try { speechSynthesis.cancel(); } catch {} nativeTTS()?.stop().catch(() => {});
+  queue = []; try { speechSynthesis.cancel(); } catch {}
+  const plugin = nativeTTS(); if (plugin?.stop) plugin.stop().catch(() => {});
   if (current?.stop) try { current.stop(); } catch {}
 };
 async function pump() {
+  if (speaking) return;
   speaking = true; setState('speaking'); if (PHONE) closeMic();
-  while (queue.length) {
-    const it = queue.shift(); caption(it.text);
-    const buf = it.audio && await it.audio;
-    if (actx && actx.state !== 'running') await Promise.race([actx.resume(), sleep(300)]);
-    if (buf) await new Promise(res => {
-      const src = actx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 1;   // natural voices sound wrong when sped up
-      src.connect(outAnalyser); current = src; hdPlaying = true; src.onended = () => { hdPlaying = false; Face.talk(0); res(); }; src.start();
-    });
-    else if (nativeTTS()) { current = { stop: () => nativeTTS().stop().catch(() => {}) }; const pulse = setInterval(() => Face.talk(.35 + Math.random() * .6), 90);
-      await nativeTTS().speak({ text: it.text, lang: it.thai ? 'th-TH' : 'en-GB', rate: 1, volume: 1 }).catch(() => {}); clearInterval(pulse); Face.talk(0); }
-    else if (!('speechSynthesis' in window)) { await sleep(Math.min(6000, it.text.length * 60)); }   // no voice on this device: caption only
-    else await new Promise(res => {
-      const u = new SpeechSynthesisUtterance(it.text), v = bestVoice(it.thai);
-      if (v) { u.voice = v; u.lang = v.lang; } else if (it.thai) u.lang = 'th-TH';
-      u.rate = +J.S.settings.rate || 1;
-      const pulse = setInterval(() => Face.talk(.35 + Math.random() * .6), 90);
-      u.onend = u.onerror = () => { clearInterval(pulse); Face.talk(0); res(); };
-      current = { stop: () => { speechSynthesis.cancel(); } };
-      speechSynthesis.speak(u);
-      setTimeout(() => { if (!speechSynthesis.speaking && !speechSynthesis.pending) u.onend(); }, 15000 + it.text.length * 120);   // safety for stuck engines
-    });
+  try {
+    while (queue.length) {
+      const it = queue.shift(); caption(it.text);
+      let played = false;
+      if (it.audio) {
+        try {
+          const buf = await it.audio;
+          if (buf && actx && outAnalyser) {
+            if (actx.state !== 'running') await actx.resume().catch(() => {});
+            await new Promise((resolve, reject) => {
+              const src = actx.createBufferSource(); src.buffer = buf; src.connect(outAnalyser); current = src; hdPlaying = true;
+              src.onended = () => { hdPlaying = false; Face.talk(0); resolve(); };
+              src.onerror = () => { hdPlaying = false; reject(new Error('Audio playback failed')); };
+              src.start();
+            });
+            played = true;
+          }
+        } catch (e) { console.warn('JARVIS neural voice fallback:', e.message); }
+      }
+      if (!played && PHONE) played = await speakNative(it);
+      if (!played) played = await speakBrowser(it);
+      if (!played && !PHONE) played = await speakNative(it);
+      if (!played) {
+        J.audioOutputFailed = true;
+        caption('Audio output unavailable. Open Menu → Test speaker and check device volume.');
+        J.add('e', 'I could not start audio on this device. Check media volume and browser audio permission, then use Test speaker.');
+      } else J.audioOutputFailed = false;
+      Face.talk(0); current = null;
+    }
+  } finally {
+    speaking = false; current = null; hdPlaying = false; Face.talk(0);
+    drainWaiters.splice(0).forEach(r => r());
+    if (!busy) setState(micOn ? 'listening' : 'idle');
+    if (queue.length) queueMicrotask(pump);
   }
-  speaking = false; current = null; Face.talk(0);
-  drainWaiters.splice(0).forEach(r => r());
-  if (!busy) setState(micOn ? 'listening' : 'idle');
 }
 
 /* ── Listening: voice activity → Groq Whisper (Thai + English) ── */
