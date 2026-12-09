@@ -480,8 +480,8 @@ J.confirm = async msg => {
         if (/\b(yes|yeah|yep|sure|ok|okay|do it|go ahead)\b|ใช่|ได้|โอเค|ตกลง/.test(t)) return settle(true);
         if (/\b(no|nope|cancel|don'?t|stop)\b|ไม่|ยกเลิก/.test(t)) return settle(false);
       }
-      settle(false);
-    } catch { settle(false); }
+      if (micOn && confirmResolve === settle) settle(false);
+    } catch { if (micOn && confirmResolve === settle) settle(false); }
   })();
   const ok = await done;
   clearTimeout(timeout);
