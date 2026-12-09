@@ -10,6 +10,22 @@
   const steps = ['cam', 'face', 'open'];
   const step = (name, done = []) => document.querySelectorAll('.steps li').forEach(li => { li.classList.toggle('on', li.dataset.step === name || done.includes(li.dataset.step)); li.classList.toggle('done', done.includes(li.dataset.step)); });
   const say = t => { msg.textContent = t; };
+  function fx(kind) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ctx = new AC(), now = ctx.currentTime;
+      const tones = kind === 'success' ? [[660, 0], [880, .11], [1175, .22]] : kind === 'error' ? [[220, 0], [165, .12]] : [[440, 0], [660, .09]];
+      for (const [hz, offset] of tones) {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.setValueAtTime(hz, now + offset);
+        gain.gain.setValueAtTime(.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(.055, now + offset + .018);
+        gain.gain.exponentialRampToValueAtTime(.0001, now + offset + .13);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(now + offset); osc.stop(now + offset + .14);
+      }
+      setTimeout(() => ctx.close().catch(() => {}), 650);
+    } catch {}
+  }
   const owner = () => st().owner || J.S.faces?.[0]?.name || '';
   const hasFace = () => (J.S.faces || []).length > 0;
   const hasBrain = () => !!(st().key || J.S.memory.length || hasFace() || st().ghToken);
@@ -48,51 +64,61 @@
 
   // One continuous scan — no restarts, no repeated messages. Liveness uses the best of the last frames
   // (a single dark or blurry frame on a phone camera should not fail you).
-  const hist = [];
-  const liveOk = V => { hist.push([V.live, V.real]); if (hist.length > 8) hist.shift(); return Math.max(...hist.map(x => x[0])) >= 0.4 && Math.max(...hist.map(x => x[1])) >= 0.4; };
+  const guard = window.JarvisFaceGuard;
+  const observe = V => guard.observe(V);
+  const liveOk = V => observe(V).live;
   const tip = (V, t) => !V.present ? (t > 12 ? 'Move your face into the circle' : 'Look at the camera')
     : V.identity?.name === 'unknown' ? 'Face not recognised' : !liveOk(V) ? 'Hold still…' : 'Scanning…';
 
   async function scanLocal(V) {
-    let good = 0;
-    for (let t = 0; !unlocked; t++) {
-      await sleep(120); if (document.hidden) { await sleep(500); continue; }
-      const id = V.identity, live = V.present && liveOk(V);
-      if (V.present && id?.name === owner() && id.score >= 0.55 && live) good++; else good = Math.max(0, good - 1);
-      progress(V.present ? 0.25 + Math.min(1, (id?.score || 0) / 0.55) * 0.45 + good * 0.15 : 0);
-      if (good >= 2 || (good && id.score >= 0.62)) return true;   // a clear match opens on the first frame
+    let good = 0; const started = Date.now();
+    for (let t = 0; !unlocked && Date.now() - started < 20000; t++) {
+      await sleep(90); if (document.hidden) { await sleep(350); continue; }
+      const sample = observe(V);
+      if (sample.fresh) {
+        if (guard.matches(V, owner(), sample.live)) good++;
+        else good = 0;
+      }
+      const id = V.identity;
+      progress(V.present ? 0.2 + Math.min(1, (id?.score || 0) / 0.7) * 0.55 + Math.min(good, 2) * 0.12 : 0);
+      if (good >= 2) return true;
       say(tip(V, t));
     }
+    say('Could not verify yet. Improve lighting and try again.');
+    return false;
   }
 
   let lastAsk = 0;
   async function scanRemote(V) {
-    const url = st().cloudUrl || CLOUD;
-    for (let t = 0; !unlocked; t++) {
+    const url = st().cloudUrl || CLOUD; const started = Date.now(); let lastFrame = 0;
+    for (let t = 0; !unlocked && Date.now() - started < 60000; t++) {
       const embs = [];
       while (embs.length < 2) {
         await sleep(120); if (document.hidden) { await sleep(500); continue; }
-        if (V.present && V.embedding && liveOk(V)) embs.push(V.embedding);
+        const sample = observe(V);
+        if (sample.fresh && V.present && V.embedding && sample.live && V.frameAt !== lastFrame) { embs.push(V.embedding); lastFrame = V.frameAt; }
         progress(V.present ? 0.25 + embs.length * 0.2 : 0); if (embs.length < 2) say(tip(V, t++));
       }
       const wait = 10000 - (Date.now() - lastAsk); if (wait > 0) { say('Scanning…'); await sleep(wait); }   // the cloud allows 6 checks a minute
       lastAsk = Date.now(); say('Checking with your cloud…'); progress(0.75);
       try {
-        const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeddings: embs, live: Math.max(...hist.map(x => x[0])), real: Math.max(...hist.map(x => x[1])) }), signal: AbortSignal.timeout(45000) });
+        const r = await fetch(url + '/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ embeddings: embs, live: V.live, real: V.real }), signal: AbortSignal.timeout(45000) });
         if (r.ok) { const k = await r.json(); say('Opening your brain…'); progress(0.9); await J.openWithKey(k.gistId, k.brainKey, k.raw); return true; }
         say(r.status === 403 ? 'Face not recognised' : 'Waking your cloud…');
       } catch { say('Waking your cloud…'); }
     }
+    say('Cloud verification timed out. Try again when connected.'); return false;
   }
 
   async function scan() {
     if (busy) return; busy = true; ring.classList.remove('bad', 'ok');
     try {
       if (unlocked || (hasBrain() && !hasFace()) || ring.classList.contains('ok')) return enter();
+      guard.reset(); fx('start');
       const V = await camera();
       const r = hasFace() ? await scanLocal(V) : await scanRemote(V);
-      if (r) { learn(V); ring.classList.add('ok'); progress(1); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(500); return enter(); }
-    } catch (e) { ring.classList.add('bad'); say(e.message); }
+      if (r) { fx('success'); learn(V); ring.classList.add('ok'); progress(1); step('open', steps); say(`Welcome back${owner() ? ', ' + owner() : ''}`); await sleep(500); return enter(); }
+    } catch (e) { fx('error'); ring.classList.add('bad'); say(e.message || 'Scanner unavailable. Check camera permission.'); }
     finally { busy = false; J.scanning = false; mx.clearRect(0, 0, mesh.width, mesh.height); }
   }
   // Each successful unlock teaches JARVIS your face in today's light (kept to the newest 24 samples)
