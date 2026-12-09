@@ -14,7 +14,7 @@ const nextModel = m => FALLBACKS.find(x => x !== m && (!available || available.h
 const DEFAULT = {
   settings: { key: '', model: 'openai/gpt-oss-120b', modelCustom: '', visionModel: '', lang: '', wake: false, confirm: true, voice: '', rate: 1.05,
               city: 'Bangkok', provider: 'auto', cerebrasKey: '', openrouterKey: '', mistralKey: '', builtinModel: 'off', syncPass: '', hfToken: '', cloudUrl: '', cloudToken: '', localAI: false, localUrl: '', openaiKey: '', anthropicKey: '', geminiKey: '', ghToken: '', ghRepo: 'khalil203/khalil203', voiceEngine: 'orpheus', orpheusVoice: 'daniel', hd: false, hdVoice: 'bm_george', barge: true, vision: true, hands: true, bridge: 'http://127.0.0.1:8765', token: '' },
-  memory: [], notes: [], tasks: [], reminders: [], skills: [], skillLib: [], tools: [], faces: [], webhooks: {}, connections: {}, history: [],
+  memory: [], notes: [], tasks: [], reminders: [], skills: [], skillLib: [], tools: [], dependencies: [], faces: [], webhooks: {}, connections: {}, history: [],
 };
 const J = {
   S: (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s ? { ...structuredClone(DEFAULT), ...s, settings: { ...DEFAULT.settings, ...s.settings } } : structuredClone(DEFAULT); } catch { return structuredClone(DEFAULT); } })(),
@@ -185,7 +185,7 @@ const TOOL_GROUPS = [
   [/laptop|computer|\bpc\b|\bmac\b|windows|phone|device|file|folder|document|download|desktop|run |open|app|terminal|clipboard|copy|ไฟล์|โฟลเดอร์|คอม|เปิด|มือถือ/i, ['pc_command', 'device_list', 'device_command', 'folder_list', 'folder_read', 'folder_write', 'folder_search', 'folder_delete', 'folder_move', 'folder_copy', 'folder_mkdir', 'hud_open', 'copy_text']],
   [/github|repo|commit|issue|upgrade|update yourself|your (own )?code|yourself|undo|reload|อัปเกรด/i, ['github', 'self_list_files', 'self_read_file', 'self_patch_file', 'self_write_file', 'self_undo_last_change', 'reload_app']],
 ];
-const CORE_TOOLS = ['get_datetime', 'get_weather', 'web_search', 'read_webpage', 'remember', 'recall', 'note_save', 'task_add', 'task_list', 'task_done', 'set_reminder', 'see_user', 'express', 'open_url', 'ask_ai', 'ask_council', 'use_skill', 'skill_search', 'create_tool', 'show_tool_code', 'cloud_run', 'skill_install', 'all_tools'];
+const CORE_TOOLS = ['get_datetime', 'get_weather', 'web_search', 'read_webpage', 'remember', 'recall', 'note_save', 'task_add', 'task_list', 'task_done', 'set_reminder', 'see_user', 'express', 'open_url', 'ask_ai', 'ask_council', 'use_skill', 'skill_search', 'create_tool', 'show_tool_code', 'cloud_run', 'skill_install', 'dependency_install', 'tool_test', 'tool_rollback', 'skill_rollback', 'library_status', 'all_tools'];
 JT.BUILTIN.all_tools = { def: { type: 'function', function: { name: 'all_tools', description: 'Unlock your full tool belt (laptop, files, GitHub, self-upgrade, webhooks, tool building, camera vision…) when the tools you see are not enough.', parameters: { type: 'object', properties: {} } } }, run: async () => 'All tools unlocked for this request.' };
 function toolsFor(text, full) {
   const all = JT.toolDefs(J); if (full) return all.filter(t => t.function.name !== 'all_tools');
