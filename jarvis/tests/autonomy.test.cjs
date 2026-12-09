@@ -24,3 +24,5 @@ test('microphone open/close is race-safe and aborts transcription',()=>{const s=
 test('voice input handles browsers without MediaRecorder',()=>{const s=read('app.js');assert.ok(s.includes('if (!window.MediaRecorder)'));assert.ok(s.includes('MediaRecorder.isTypeSupported?.(t)'));});
 
 test('camera can restart after cancelling an in-flight startup',()=>{const s=read('app.js');assert.ok(s.includes('await eyesStarting.catch(() => {})'));});
+
+test('confirmation always settles on timeout, invalid voice input or errors',()=>{const s=read('app.js');const i=s.indexOf('J.confirm = async');const b=s.slice(i,s.indexOf('/* ── Vision & hands',i));for(const token of ['confirmSequence','setTimeout(() => settle(false), 30000)','settle(false);','catch { settle(false); }'])assert.ok(b.includes(token),token);});
