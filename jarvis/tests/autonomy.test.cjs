@@ -8,9 +8,9 @@ const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 test('autonomy module exposes dependency, testing, rollback and shared-library tools',()=>{const s=read('autonomy.js');for(const name of ['dependency_install','tool_test','tool_rollback','skill_rollback','library_status','jarvis_self_check'])assert.match(s,new RegExp('B\\.'+name+'\\s*='));assert.match(s,/JARVIS-Library/);assert.match(s,/\.versions/);});
 test('autonomy module is loaded after existing skill library',()=>{const s=read('index.html');assert.ok(s.indexOf('agents.js')>=0);assert.ok(s.indexOf('autonomy.js')>s.indexOf('agents.js'));});
 test('brain exposes autonomous tools in its default tool set',()=>{const s=read('app.js');for(const name of ['dependency_install','tool_test','tool_rollback','skill_rollback','library_status','jarvis_self_check','library_sync'])assert.match(s,new RegExp("'"+name+"'"));});
-test('service worker precaches autonomy module and uses refreshed cache',()=>{const s=read('sw.js');assert.match(s,/autonomy\.js/);assert.match(s,/jarvis-v62/);});
+test('service worker precaches autonomy module and uses refreshed cache',()=>{const s=read('sw.js');assert.match(s,/autonomy\.js/);assert.match(s,/jarvis-v63/);});
 
-test('every web, Android WebView and desktop client checks the same hosted release',()=>{const s=read('index.html'),v=JSON.parse(read('version.json'));assert.match(s,/window\.APP_V = '62'/);assert.equal(v.v,'62');assert.match(read('sw.js'),/jarvis-v62/);});
+test('every web, Android WebView and desktop client checks the same hosted release',()=>{const s=read('index.html'),v=JSON.parse(read('version.json'));assert.match(s,/window\.APP_V = '63'/);assert.equal(v.v,'63');assert.match(read('sw.js'),/jarvis-v63/);});
 test('shared library sync and self-check run automatically after JARVIS wakes',()=>{const s=read('autonomy.js');assert.match(s,/J\.wakeHooks/);assert.match(s,/selfCheck\(true\)/);assert.match(s,/15\*60\*1000/);});
 
 test('face guard is loaded before lock and precached by service worker',()=>{const s=read('index.html'),w=read('sw.js');assert.ok(s.indexOf('face-guard.js')<s.indexOf('lock.js'));assert.ok(w.includes('face-guard.js'));});
@@ -36,3 +36,8 @@ test('self source changes always require explicit confirmation',()=>{const s=rea
 test('camera permission and face-model startup have bounded waits',()=>{const s=read('vision.js');assert.ok(s.includes('25000'));assert.ok(s.includes('45000'));assert.ok(s.includes('Camera permission timed out'));assert.ok(s.includes('Face model loading timed out'));});
 
 test('camera startup handles unsupported mediaDevices APIs',()=>{const s=read('vision.js');assert.ok(s.includes('navigator.mediaDevices?.getUserMedia'));assert.ok(s.includes('Camera access is not supported'));});
+
+test('JARVIS has device-first TTS and guaranteed browser fallback paths',()=>{const s=read('app.js');for(const token of ["voiceEngine: 'device'","async function speakNative(item)","async function speakBrowser(item)","if (!played && PHONE) played = await speakNative(it)","if (!played) played = await speakBrowser(it)","Audio output unavailable"])assert.ok(s.includes(token),token);});
+test('JARVIS startup does not wait for face camera before greeting',()=>{const s=read('app.js'),i=s.indexOf('async function wake()'),b=s.slice(i,s.indexOf("$('#btnWake').onclick",i));assert.ok(b.includes('startEyes().catch'));assert.ok(!b.includes('await startEyes()'));assert.ok(b.includes('J.speak(greeting)'));});
+test('JARVIS offers a speaker test and routes Thai voice commands to tools',()=>{const s=read('app.js'),h=read('index.html');assert.ok(h.includes('btnAudioTest'));assert.ok(s.includes('J.audioTest')||s.includes("$('#btnAudioTest')"));assert.ok(s.includes('ROUTE_ALIASES'));assert.ok(s.includes('เปิด|เริ่ม'));});
+test('automatic memory reflection is more frequent and remains background work',()=>{const s=read('learn.js');assert.ok(s.includes('++turns % 4 === 0'));});
