@@ -10,31 +10,38 @@ test("manifest exposes the four source projects through one catalogue", () => {
   assert.ok(ids.includes("marketing.creator-intel"));
 });
 
-test("unknown capability is denied", () => {
-  assert.deepEqual(authorizeInvocation("missing.capability"), {
-    allowed: false,
-    code: "UNKNOWN_CAPABILITY"
-  });
+test("unknown capability and action are denied", () => {
+  assert.equal(authorizeInvocation("missing.capability").code, "UNKNOWN_CAPABILITY");
+  assert.equal(authorizeInvocation("jarvis.ui", { action: "shell.run" }).code, "UNKNOWN_ACTION");
 });
 
-test("JARVIS UI permits only declared permissions", () => {
+test("JARVIS UI permits only declared action permissions", () => {
   assert.equal(authorizeInvocation("jarvis.ui", {
-    permissions: ["ui.read"]
+    action: "chat.send", permissions: ["ui.read"]
   }).allowed, true);
   assert.equal(authorizeInvocation("jarvis.ui", {
-    permissions: ["desktop.control"]
+    action: "chat.send", permissions: ["desktop.control"]
   }).code, "PERMISSION_NOT_DECLARED");
+});
+
+test("destructive local actions require explicit confirmation", () => {
+  assert.equal(authorizeInvocation("jarvis.ui", {
+    action: "task.delete", permissions: ["task.local.manage"]
+  }).code, "CONFIRMATION_REQUIRED");
+  assert.equal(authorizeInvocation("jarvis.ui", {
+    action: "task.delete", permissions: ["task.local.manage"], confirmed: true
+  }).allowed, true);
 });
 
 test("cloud and blocked specialist adapters cannot run prematurely", () => {
   assert.equal(authorizeInvocation("cloud.jobs", {
-    permissions: ["cloud.jobs.read"]
+    action: "jobs.list", permissions: ["cloud.jobs.read"]
   }).code, "ADAPTER_NOT_READY");
   assert.equal(authorizeInvocation("desktop.control", {
-    permissions: ["desktop.control"], confirmed: true
+    action: "desktop.execute_allowlisted", permissions: ["desktop.control"], confirmed: true
   }).code, "CAPABILITY_BLOCKED");
   assert.equal(authorizeInvocation("marketing.creator-intel", {
-    permissions: ["marketing.read"], confirmed: true
+    action: "creators.search", permissions: ["marketing.read"]
   }).code, "CAPABILITY_BLOCKED");
 });
 
