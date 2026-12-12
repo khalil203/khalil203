@@ -36,7 +36,7 @@ test("destructive local actions require explicit confirmation", () => {
   }).allowed, true);
 });
 
-test("cloud and blocked specialist adapters cannot run prematurely", () => {
+test("cloud shell execution and blocked specialist adapters stay disabled", () => {
   assert.equal(authorizeInvocation("cloud.jobs", {
     action: "jobs.list", permissions: ["cloud.jobs.read"]
   }).code, "CAPABILITY_BLOCKED");
