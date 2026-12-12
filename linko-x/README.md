@@ -28,6 +28,7 @@ import { listCapabilities, getCapability, authorizeInvocation } from "./registry
 
 const capability = getCapability("jarvis.ui");
 const decision = authorizeInvocation("jarvis.ui", {
+  action: "chat.send",
   permissions: ["ui.read"],
   confirmed: false
 });
@@ -35,7 +36,7 @@ const decision = authorizeInvocation("jarvis.ui", {
 
 A denied decision must stop execution. Adapters must independently authenticate their remote service, validate inputs, enforce user identity and log outcomes. Never pass arbitrary shell text through the orchestrator.
 
-Run tests with Node 20+:
+Run tests with Node 22+:
 
 ```bash
 node --test linko-x/tests/registry.test.mjs
