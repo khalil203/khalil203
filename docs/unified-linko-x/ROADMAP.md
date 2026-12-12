@@ -21,7 +21,7 @@
 - [x] Define default-deny capability states and explicit confirmation requirements.
 - [ ] Add adapter health checks, bounded timeouts, retries and failure responses.
 - [ ] Define shared memory ownership, encryption, retention, export and deletion semantics.
-- [ ] Run the committed Node test suite in GitHub Actions and verify the workflow result.
+- [x] Run the committed Node test suite in GitHub Actions; final registry test run passed (6/6).
 
 ## Phase 3 — Consolidate JARVIS foundations
 - [ ] Harden cloud execution into typed, allowlisted jobs before any LINKO X connection.
