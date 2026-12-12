@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0.0",
+  "system": {
+    "id": "linko-x",
+    "name": "LINKO X",
+    "mode": "personal",
+    "orchestrator": "khalil203/khalil203",
+    "primary_interface": "jarvis"
+  },
+  "capabilities": [
+    {
+      "id": "jarvis.ui",
+      "name": "JARVIS personal interface",
+      "source": "khalil203/khalil203",
+      "status": "ready",
+      "permissions": ["ui.read", "memory.local.read", "memory.local.write", "task.local.manage"],
+      "requires_confirmation": false,
+      "notes": "Existing browser interface and local-first brain. No source changes in this integration phase."
+    },
+    {
+      "id": "cloud.jobs",
+      "name": "JARVIS Cloud jobs",
+      "source": "khalil203/jarvis-cloud",
+      "status": "adapter_required",
+      "permissions": ["cloud.jobs.read", "cloud.jobs.enqueue"],
+      "requires_confirmation": true,
+      "notes": "Do not expose the existing arbitrary shell runner to normal assistant intents. Build a typed job allowlist and per-job limits before enabling."
+    },
+    {
+      "id": "cloud.learning",
+      "name": "JARVIS Cloud learning",
+      "source": "khalil203/jarvis-cloud",
+      "status": "adapter_required",
+      "permissions": ["cloud.learning.read", "cloud.learning.propose"],
+      "requires_confirmation": true,
+      "notes": "The learning workflows/configuration are duplicated byte-for-byte in the nested main-repo worker copy. Select exactly one active scheduler."
+    },
+    {
+      "id": "desktop.control",
+      "name": "Mark-LVII desktop capabilities",
+      "source": "khalil203/Mark-LVII",
+      "status": "blocked",
+      "permissions": ["desktop.observe", "desktop.control"],
+      "requires_confirmation": true,
+      "notes": "Blocked pending attribution, CC BY-NC 4.0 compatibility, dependency/model/plugin licence and command-safety review."
+    },
+    {
+      "id": "marketing.creator-intel",
+      "name": "Thai Creator Intelligence",
+      "source": "khalil203/Digital-Marketing-Tools",
+      "status": "blocked",
+      "permissions": ["marketing.read", "marketing.research", "marketing.export"],
+      "requires_confirmation": true,
+      "notes": "Blocked pending repository licence/reuse-rights confirmation and a documented authenticated API contract. Preserve its own auth and database."
+    }
+  ]
+}
