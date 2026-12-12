@@ -14,7 +14,13 @@
       "source": "khalil203/khalil203",
       "status": "ready",
       "permissions": ["ui.read", "memory.local.read", "memory.local.write", "task.local.manage"],
-      "requires_confirmation": false,
+      "actions": [
+        {"id": "chat.send", "permissions": ["ui.read"], "requires_confirmation": false},
+        {"id": "memory.read", "permissions": ["memory.local.read"], "requires_confirmation": false},
+        {"id": "memory.write", "permissions": ["memory.local.write"], "requires_confirmation": false},
+        {"id": "task.create", "permissions": ["task.local.manage"], "requires_confirmation": false},
+        {"id": "task.delete", "permissions": ["task.local.manage"], "requires_confirmation": true}
+      ],
       "notes": "Existing browser interface and local-first brain. No source changes in this integration phase."
     },
     {
@@ -23,7 +29,10 @@
       "source": "khalil203/jarvis-cloud",
       "status": "adapter_required",
       "permissions": ["cloud.jobs.read", "cloud.jobs.enqueue"],
-      "requires_confirmation": true,
+      "actions": [
+        {"id": "jobs.list", "permissions": ["cloud.jobs.read"], "requires_confirmation": false},
+        {"id": "jobs.enqueue_allowlisted", "permissions": ["cloud.jobs.enqueue"], "requires_confirmation": true}
+      ],
       "notes": "Do not expose the existing arbitrary shell runner to normal assistant intents. Build a typed job allowlist and per-job limits before enabling."
     },
     {
@@ -32,7 +41,10 @@
       "source": "khalil203/jarvis-cloud",
       "status": "adapter_required",
       "permissions": ["cloud.learning.read", "cloud.learning.propose"],
-      "requires_confirmation": true,
+      "actions": [
+        {"id": "learning.status", "permissions": ["cloud.learning.read"], "requires_confirmation": false},
+        {"id": "learning.propose", "permissions": ["cloud.learning.propose"], "requires_confirmation": true}
+      ],
       "notes": "The learning workflows/configuration are duplicated byte-for-byte in the nested main-repo worker copy. Select exactly one active scheduler."
     },
     {
@@ -41,7 +53,10 @@
       "source": "khalil203/Mark-LVII",
       "status": "blocked",
       "permissions": ["desktop.observe", "desktop.control"],
-      "requires_confirmation": true,
+      "actions": [
+        {"id": "desktop.observe", "permissions": ["desktop.observe"], "requires_confirmation": false},
+        {"id": "desktop.execute_allowlisted", "permissions": ["desktop.control"], "requires_confirmation": true}
+      ],
       "notes": "Blocked pending attribution, CC BY-NC 4.0 compatibility, dependency/model/plugin licence and command-safety review."
     },
     {
@@ -50,7 +65,11 @@
       "source": "khalil203/Digital-Marketing-Tools",
       "status": "blocked",
       "permissions": ["marketing.read", "marketing.research", "marketing.export"],
-      "requires_confirmation": true,
+      "actions": [
+        {"id": "creators.search", "permissions": ["marketing.read"], "requires_confirmation": false},
+        {"id": "campaigns.match", "permissions": ["marketing.research"], "requires_confirmation": false},
+        {"id": "reports.export", "permissions": ["marketing.export"], "requires_confirmation": true}
+      ],
       "notes": "Blocked pending repository licence/reuse-rights confirmation and a documented authenticated API contract. Preserve its own auth and database."
     }
   ]
