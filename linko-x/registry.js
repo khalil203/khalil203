@@ -3,12 +3,20 @@ import manifest from "./capabilities.json" with { type: "json" };
 const capabilities = new Map(manifest.capabilities.map((item) => [item.id, item]));
 
 export function listCapabilities() {
-  return manifest.capabilities.map((item) => ({ ...item, permissions: [...item.permissions] }));
+  return manifest.capabilities.map((item) => ({
+    ...item,
+    permissions: [...item.permissions],
+    actions: item.actions.map((action) => ({ ...action, permissions: [...action.permissions] }))
+  }));
 }
 
 export function getCapability(id) {
   const item = capabilities.get(id);
-  return item ? { ...item, permissions: [...item.permissions] } : null;
+  return item ? {
+    ...item,
+    permissions: [...item.permissions],
+    actions: item.actions.map((action) => ({ ...action, permissions: [...action.permissions] }))
+  } : null;
 }
 
 export function authorizeInvocation(id, context = {}) {
@@ -17,11 +25,16 @@ export function authorizeInvocation(id, context = {}) {
   if (capability.status === "blocked") return { allowed: false, code: "CAPABILITY_BLOCKED" };
   if (capability.status !== "ready") return { allowed: false, code: "ADAPTER_NOT_READY" };
 
+  const action = capability.actions.find((candidate) => candidate.id === context.action);
+  if (!action) return { allowed: false, code: "UNKNOWN_ACTION" };
+
   const requested = Array.isArray(context.permissions) ? context.permissions : [];
-  if (requested.some((permission) => !capability.permissions.includes(permission))) {
+  if (requested.some((permission) =>
+    !capability.permissions.includes(permission) || !action.permissions.includes(permission)
+  )) {
     return { allowed: false, code: "PERMISSION_NOT_DECLARED" };
   }
-  if (capability.requires_confirmation && context.confirmed !== true) {
+  if (action.requires_confirmation && context.confirmed !== true) {
     return { allowed: false, code: "CONFIRMATION_REQUIRED" };
   }
   return { allowed: true, code: "AUTHORIZED" };
