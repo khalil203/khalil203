@@ -19,6 +19,7 @@
 - [x] Define a versioned capability manifest with explicit per-action permission requirements.
 - [x] Define a versioned adapter request/response contract.
 - [x] Define default-deny capability states and explicit confirmation requirements.
+- [x] Add the first mobile-first LINKO X hub; module status is read from the capability registry.
 - [ ] Add adapter health checks, bounded timeouts, retries and failure responses.
 - [ ] Define shared memory ownership, encryption, retention, export and deletion semantics.
 - [x] Run the committed Node test suite in GitHub Actions; final registry test run passed (6/6).
