@@ -22,6 +22,9 @@ test("JARVIS UI permits only declared action permissions", () => {
   assert.equal(authorizeInvocation("jarvis.ui", {
     action: "chat.send", permissions: ["desktop.control"]
   }).code, "PERMISSION_NOT_DECLARED");
+  assert.equal(authorizeInvocation("jarvis.ui", {
+    action: "chat.send"
+  }).code, "PERMISSION_NOT_DECLARED");
 });
 
 test("destructive local actions require explicit confirmation", () => {
