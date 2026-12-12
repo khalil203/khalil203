@@ -1,0 +1,49 @@
+{
+  "product": "LINKO X",
+  "purpose": "personal_ai_operating_system",
+  "mode": "personal_only",
+  "status": "foundation_implemented_adapters_not_connected",
+  "host_repository": "khalil203/khalil203",
+  "modules": [
+    {
+      "id": "jarvis_core",
+      "repository": "khalil203/khalil203",
+      "role": "primary_experience_and_assistant",
+      "integration": "native_host",
+      "status": "existing_codebase"
+    },
+    {
+      "id": "jarvis_cloud",
+      "repository": "khalil203/jarvis-cloud",
+      "role": "scheduled_jobs_and_knowledge",
+      "integration": "reconcile_with_host_cloud_worker_before_selecting_canonical_worker",
+      "status": "separate_repository_preserved"
+    },
+    {
+      "id": "mark_lvii_desktop",
+      "repository": "khalil203/Mark-LVII",
+      "role": "optional_desktop_and_os_capabilities",
+      "integration": "deferred_adapter_only_after_licence_security_and_dependency_review",
+      "license": "CC-BY-NC-4.0",
+      "commercial_use": false,
+      "status": "separate_repository_preserved"
+    },
+    {
+      "id": "creator_intelligence",
+      "repository": "khalil203/Digital-Marketing-Tools",
+      "role": "thai_creator_intelligence_specialist",
+      "integration": "authenticated_api_boundary_after_api_and_license_review",
+      "license": "unverified_do_not_copy_source",
+      "status": "separate_repository_preserved"
+    }
+  ],
+  "global_guards": {
+    "preserve_source_repositories": true,
+    "production_changes_without_approval": false,
+    "commit_secrets": false,
+    "require_confirmation_for_destructive_actions": true,
+    "require_confirmation_for_external_publish_or_send": true,
+    "biometric_data_cloud_sync_by_default": false,
+    "commercial_distribution": false
+  }
+}

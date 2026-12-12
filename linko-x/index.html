@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d18">
+  <meta name="description" content="LINKO X — personal AI system hub">
+  <title>LINKO X — Personal AI System</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080d18;--panel:#101a2b;--line:#25344d;--muted:#9aa9bf;--text:#f4f7fb;--cyan:#65e4f2;--blue:#7e9cff;--green:#7de0ad;--amber:#f3c77b;--red:#ff9c9c}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#1c3152 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+    a{color:inherit}.wrap{width:min(100% - 32px,980px);margin:auto;padding:28px 0 42px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:44px}
+    .brand{display:flex;align-items:center;gap:12px;text-decoration:none}.mark{width:42px;height:42px;border:1px solid #4e8eaa;border-radius:13px;display:grid;place-items:center;color:var(--cyan);font-weight:800;letter-spacing:-2px;box-shadow:0 0 28px #43d9ef22}
+    .brand strong{display:block;font-size:16px;letter-spacing:.17em}.brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+    .private{border:1px solid var(--line);border-radius:999px;padding:6px 11px;color:#b9c8dc;font-size:11px;letter-spacing:.12em}
+    .hero{padding:30px 0 34px;max-width:720px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.2em;text-transform:uppercase;font-weight:700}
+    h1{font-size:clamp(36px,8vw,64px);line-height:1.02;letter-spacing:-.055em;margin:13px 0 16px}
+    .hero p{color:#b6c3d6;max-width:600px;font-size:16px;margin:0 0 24px}
+    .primary{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(110deg,#5bddeb,#9aaeff);color:#06101c;text-decoration:none;font-weight:800;border-radius:12px;padding:13px 18px;box-shadow:0 8px 30px #65e4f222}
+    .section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:18px 0 14px}.section-head h2{font-size:17px;margin:0;letter-spacing:.02em}.section-head span{color:var(--muted);font-size:12px}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+    .module{background:linear-gradient(145deg,#142137,#0d1524);border:1px solid var(--line);border-radius:17px;padding:19px;min-height:190px;display:flex;flex-direction:column}
+    .module-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.module h3{font-size:16px;margin:13px 0 6px}.module p{color:var(--muted);font-size:13px;margin:0 0 18px;flex:1}
+    .status{font-size:10px;letter-spacing:.11em;font-weight:800;border-radius:999px;padding:5px 9px;border:1px solid var(--line);white-space:nowrap}
+    .status.ready{color:var(--green);border-color:#347b5c}.status.blocked{color:var(--red);border-color:#82494d}.status.pending{color:var(--amber);border-color:#80683f}
+    .module-link{font-size:12px;color:var(--cyan);text-decoration:none;font-weight:700;align-self:flex-start}.module-link:hover{text-decoration:underline}
+    .note{margin-top:22px;border:1px solid var(--line);border-radius:14px;padding:15px 17px;color:var(--muted);font-size:12px;background:#0c1422}
+    footer{padding-top:28px;color:#6f8099;font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    @media(max-width:620px){.wrap{width:min(100% - 24px,520px);padding-top:18px}header{margin-bottom:30px}.grid{grid-template-columns:1fr}.module{min-height:160px}.private{font-size:9px}.hero{padding-top:18px}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <a class="brand" href="./" aria-label="LINKO X home">
+        <span class="mark">LX</span>
+        <span><strong>LINKO X</strong><small>Personal AI System</small></span>
+      </a>
+      <span class="private">PERSONAL · PRIVATE USE</span>
+    </header>
+
+    <section class="hero">
+      <div class="eyebrow">Your personal intelligence hub</div>
+      <h1>One brain.<br>Connected capabilities.</h1>
+      <p>JARVIS is the active assistant. The other projects are being connected behind clear permission and security boundaries—nothing is silently enabled.</p>
+      <a class="primary" href="../jarvis/">Open JARVIS <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <section aria-labelledby="modules-title">
+      <div class="section-head">
+        <h2 id="modules-title">System modules</h2>
+        <span id="module-count">Loading registry…</span>
+      </div>
+      <div class="grid" id="modules"></div>
+    </section>
+
+    <aside class="note">
+      This is the first LINKO X hub, not yet a fully connected orchestrator. It does not store API keys or private memory. Cloud shell execution, desktop control and Creator Intelligence access stay disabled until their integration checks are complete.
+    </aside>
+
+    <footer>
+      <span>LINKO X · Personal AI Operating System</span>
+      <span>Built on the JARVIS foundation</span>
+    </footer>
+  </main>
+
+  <script type="module">
+    import { getCapability } from "./registry.js";
+
+    const modules = [
+      {
+        title: "JARVIS Core",
+        ids: ["jarvis.ui"],
+        description: "Voice assistant, chat, local memory and existing device tools.",
+        href: "../jarvis/",
+        link: "Launch assistant"
+      },
+      {
+        title: "JARVIS Cloud",
+        ids: ["cloud.jobs", "cloud.learning"],
+        description: "Background jobs and learning workflows. Shell execution is blocked until a safe job allowlist exists.",
+        href: "https://github.com/khalil203/jarvis-cloud",
+        link: "View cloud project"
+      },
+      {
+        title: "Mark-LVII Desktop",
+        ids: ["desktop.control"],
+        description: "Optional desktop and OS-control capability. Licence, provenance and command-safety review is required first.",
+        href: "https://github.com/khalil203/Mark-LVII",
+        link: "View desktop project"
+      },
+      {
+        title: "Creator Intelligence",
+        ids: ["marketing.creator-intel"],
+        description: "Thai creator discovery, campaign research and CRM. Separate authentication and data remain isolated.",
+        href: "https://github.com/khalil203/Digital-Marketing-Tools",
+        link: "View marketing project"
+      }
+    ];
+
+    const statusLabel = (status) => ({
+      ready: "READY",
+      blocked: "LOCKED",
+      adapter_required: "ADAPTER NEEDED"
+    }[status] || "UNKNOWN");
+
+    const statusClass = (status) => ({
+      ready: "ready",
+      blocked: "blocked",
+      adapter_required: "pending"
+    }[status] || "pending");
+
+    const root = document.querySelector("#modules");
+    for (const item of modules) {
+      const entries = item.ids.map(getCapability).filter(Boolean);
+      const state = entries.some((entry) => entry.status === "blocked")
+        ? "blocked"
+        : entries.every((entry) => entry.status === "ready")
+          ? "ready"
+          : "adapter_required";
+
+      const card = document.createElement("article");
+      card.className = "module";
+      const top = document.createElement("div");
+      top.className = "module-top";
+      const status = document.createElement("span");
+      status.className = "status " + statusClass(state);
+      status.textContent = statusLabel(state);
+      top.append(status);
+
+      const title = document.createElement("h3");
+      title.textContent = item.title;
+      const description = document.createElement("p");
+      description.textContent = item.description;
+      const link = document.createElement("a");
+      link.className = "module-link";
+      link.href = item.href;
+      link.textContent = item.link;
+      if (item.href.startsWith("https://")) {
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      }
+
+      card.append(top, title, description, link);
+      root.append(card);
+    }
+    document.querySelector("#module-count").textContent = modules.length + " modules in registry";
+  </script>
+</body>
+</html>

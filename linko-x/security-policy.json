@@ -1,0 +1,37 @@
+{
+  "policy_version": "1.0.0",
+  "default_effect": "deny",
+  "principles": [
+    "least_privilege",
+    "local_first_memory",
+    "separate_service_identities",
+    "explicit_consent",
+    "auditable_actions",
+    "reversible_changes"
+  ],
+  "confirmation_required": [
+    "desktop.control",
+    "cloud.jobs.enqueue",
+    "cloud.learning.propose",
+    "marketing.export",
+    "publishing",
+    "sending_messages",
+    "purchases",
+    "account_or_permission_changes",
+    "deleting_or_overwriting_data"
+  ],
+  "never_automate_without_separate_explicit_approval": [
+    "arbitrary_shell_execution",
+    "credential_or_secret_rotation",
+    "production_deployment",
+    "DNS_or_domain_changes",
+    "database_migrations",
+    "bulk_external_messages"
+  ],
+  "data_handling": {
+    "secrets": "Use host environment or secret manager; never commit, sync to browser memory, or write to logs.",
+    "biometrics": "Keep on-device by default; never route face templates through the shared capability bus.",
+    "memory": "Keep local-first; export or remote sync only through the existing encrypted backup flow.",
+    "audit": "Record capability, action, decision, timestamp and result metadata without secret values or private payload contents."
+  }
+}

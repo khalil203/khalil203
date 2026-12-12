@@ -1,5 +1,7 @@
 # 👋 Hi, I'm Linko
 
+> **[Open LINKO X — Personal AI System](linko-x/)** · The unified hub for JARVIS and its specialist modules.
+
 Tunisian living in Thailand 🇹🇳🇹🇭. I build free tools for my own businesses and daily life: apps, marketing tools and business systems.
 
 ## 🏪 Business systems
