@@ -29,9 +29,9 @@ export function authorizeInvocation(id, context = {}) {
   if (!action) return { allowed: false, code: "UNKNOWN_ACTION" };
 
   const requested = Array.isArray(context.permissions) ? context.permissions : [];
-  if (requested.some((permission) =>
-    !capability.permissions.includes(permission) || !action.permissions.includes(permission)
-  )) {
+  if (requested.length !== action.permissions.length ||
+      requested.some((permission) => !capability.permissions.includes(permission)) ||
+      action.permissions.some((permission) => !requested.includes(permission))) {
     return { allowed: false, code: "PERMISSION_NOT_DECLARED" };
   }
   if (action.requires_confirmation && context.confirmed !== true) {
