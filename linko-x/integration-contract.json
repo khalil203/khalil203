@@ -1,0 +1,34 @@
+{
+  "contract_version": "1.0.0",
+  "request": {
+    "required": ["request_id", "capability", "action", "input", "requested_permissions"],
+    "fields": {
+      "request_id": "Unique opaque identifier generated per request",
+      "capability": "Capability ID from capabilities.json",
+      "action": "Named operation from that adapter's explicit allowlist",
+      "input": "JSON object validated against the action-specific schema",
+      "requested_permissions": "Array of permission identifiers required for this action",
+      "user_confirmation": "Optional object with confirmed boolean and confirmation timestamp"
+    }
+  },
+  "response": {
+    "required": ["request_id", "status"],
+    "fields": {
+      "request_id": "Echo of the request identifier",
+      "status": "ok | denied | needs_confirmation | error",
+      "data": "Optional JSON result",
+      "error": "Optional stable error code and safe message",
+      "audit_id": "Optional audit event identifier"
+    }
+  },
+  "rules": [
+    "Reject unknown capability IDs and unknown action names.",
+    "Reject permissions not declared by the capability.",
+    "Deny blocked capabilities regardless of caller intent.",
+    "Require a fresh explicit confirmation for actions marked requires_confirmation.",
+    "Do not accept executable shell strings as generic adapter actions.",
+    "Never include API keys, tokens, passwords, biometric templates or private memory in logs.",
+    "Remote adapters must authenticate independently and enforce the same user identity.",
+    "Use bounded timeouts, payload sizes, retries and output lengths."
+  ]
+}
