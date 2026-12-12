@@ -16,6 +16,7 @@ Unify the user's personal AI experience under one product called **LINKO X**: on
 All companion repositories remain intact and independently usable.
 
 ## Implemented foundation
+- `linko-x/index.html`: mobile-first LINKO X hub with live status labels from the registry.
 - `linko-x/capabilities.json`: machine-readable capability and action registry.
 - `linko-x/registry.js`: per-action allowlist, required permission checks, blocked-state enforcement and confirmation gates.
 - `linko-x/integration-contract.json`: versioned adapter request/response envelope.
