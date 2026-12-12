@@ -1,36 +1,39 @@
 # LINKO X integration roadmap
 
-## Phase 0 — Safe foundation (this PR)
+## Phase 0 — Safe foundation
 - [x] Select khalil203/khalil203 as the host repository.
 - [x] Preserve all original repositories.
 - [x] Record architecture, repository roles and licence/security boundaries.
-- [x] Use a dedicated branch and pull request.
-- [ ] Review and merge this documentation PR after owner review.
+- [x] Create a dedicated branch and draft pull request.
+- [ ] Review and merge after owner review.
 
 ## Phase 1 — Technical inventory
-- [ ] Inspect JARVIS web, Android, desktop and cloud entry points.
-- [ ] Compare cloud/github-worker with jarvis-cloud file-by-file and compare workflow schedules.
-- [ ] Run available tests/builds and record baselines.
-- [ ] Inspect Digital Marketing Tools API routes, auth, hosting, database and tests.
-- [ ] Inspect Mark-LVII dependencies, file-level notices, model assets and upstream sync workflow.
-- [ ] Inspect Cloudflare projects and GitHub Actions deployment targets read-only.
+- [ ] Complete entry-point and build/test baseline for JARVIS web, Android and desktop.
+- [x] Compare the cloud worker's workflow files, learning configuration and core scripts by Git blob SHA.
+- [x] Identify the canonical worker candidate: root-level workflows and jobs.json are in khalil203/jarvis-cloud; nested main-repo copy is incomplete and not an active Actions workflow location.
+- [x] Inspect Creator Intelligence API router map, JWT authentication, deployment blueprint, status and security checklist.
+- [ ] Complete Mark-LVII file-level notice, model asset, dependency licence and upstream provenance audit.
+- [ ] Inspect Cloudflare projects and deployment targets read-only.
 
 ## Phase 2 — Core interfaces
-- [ ] Define a versioned capability manifest.
-- [ ] Define a task/event envelope with request ID, origin, capability, permissions, status and audit metadata.
-- [ ] Define permission scopes and confirmation requirements.
-- [ ] Define adapter health checks, timeouts, retries and failure responses.
-- [ ] Define memory ownership, encryption, retention, export and deletion semantics.
+- [x] Define a versioned capability manifest with explicit per-action permission requirements.
+- [x] Define a versioned adapter request/response contract.
+- [x] Define default-deny capability states and explicit confirmation requirements.
+- [ ] Add adapter health checks, bounded timeouts, retries and failure responses.
+- [ ] Define shared memory ownership, encryption, retention, export and deletion semantics.
+- [ ] Run the committed Node test suite in GitHub Actions and verify the workflow result.
 
 ## Phase 3 — Consolidate JARVIS foundations
-- [ ] Choose one canonical cloud worker after comparing behavior and history.
+- [ ] Harden cloud execution into typed, allowlisted jobs before any LINKO X connection.
+- [ ] Choose one canonical cloud worker after reviewing workflow history and enabled state.
 - [ ] Avoid duplicate scheduled jobs.
 - [ ] Reconcile Android and desktop release workflows without breaking current releases.
-- [ ] Add LINKO X branding and module registry incrementally.
+- [ ] Add LINKO X branding and module registry to the live JARVIS interface incrementally.
 - [ ] Preserve the existing JARVIS web app and public URL until migration is verified.
 
 ## Phase 4 — Connect specialist modules
-- [ ] Integrate Creator Intelligence through a documented, authenticated API.
+- [ ] Confirm Creator Intelligence repository licence and third-party rights.
+- [ ] Deploy and document a least-privilege authenticated API for Creator Intelligence.
 - [ ] Keep creator data and auth inside its existing application.
 - [ ] Add Mark-LVII local desktop capabilities only after licence and safety review.
 - [ ] Require explicit confirmation for computer control and file mutations.
