@@ -1,0 +1,11 @@
+{
+  "appId": "com.klinko.jarvis",
+  "appName": "JARVIS",
+  "webDir": "www",
+  "server": {
+    "url": "https://khalil203.github.io/khalil203/jarvis/",
+    "androidScheme": "https",
+    "allowNavigation": ["khalil203.github.io", "*.onrender.com", "api.groq.com", "*.googleapis.com", "cdn.jsdelivr.net"]
+  },
+  "android": { "backgroundColor": "#020812", "webContentsDebuggingEnabled": false }
+}
