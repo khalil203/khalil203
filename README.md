@@ -1,17 +1,22 @@
-# Hi, I'm Khalil
+# Khalil
 
-Tunisian living in Thailand. I build free tools for my own businesses and daily life.
+Tunisian in Thailand building tools for my own businesses and daily life.
 
-## Projects
+## Apps
 
-| Project | What it is | Where |
+| App | What it is | Live |
 |---|---|---|
-| JARVIS | One cloud mind, everything mixed into one page | [jarvis-kh.pages.dev](https://jarvis-kh.pages.dev) |
-| Solar Rooftop CRM | CRM and ERP for my solar installation company | private |
+| JARVIS | One cloud mind: voice, vision, hands, memory and learning on one page | [jarvis-kh.pages.dev](https://jarvis-kh.pages.dev) |
 | ROAMLY | Travel app | [roamlygo.pages.dev](https://roamlygo.pages.dev) |
 | BS VYNE | Company site | [bsvyne.pages.dev](https://bsvyne.pages.dev) |
-| Yanisa Shop | Point-of-sale system | [repo](https://github.com/khalil203/yanisa-shop) |
+| Yanisa Shop | Point-of-sale system | [yanisashop.dpdns.org](https://yanisashop.dpdns.org) |
 
-## Built with
+## Business systems
 
-HTML · JavaScript · Python · Cloudflare Workers · GitHub Pages · Make.com
+| System | What it does | Repo |
+|---|---|---|
+| Solar Rooftop CRM | CRM and ERP for my solar installation company | [solar-rooftop-crm](https://github.com/khalil203/solar-rooftop-crm) (private) |
+
+## Stack
+
+HTML · JavaScript · Python · Cloudflare Pages and Workers · D1 · GitHub Actions
