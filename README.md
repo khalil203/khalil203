@@ -6,7 +6,7 @@ Tunisian in Thailand building tools for my own businesses and daily life.
 
 | App | What it is | Live |
 |---|---|---|
-| JARVIS | One cloud mind: voice, vision, hands, memory and learning on one page | [jarvis-cloud.surge.sh](https://jarvis-cloud.surge.sh) |
+| JARVIS | One cloud mind: voice, vision, hands, memory and learning on one page | [jarviscloud.pages.dev](https://jarviscloud.pages.dev) |
 | ROAMLY | Travel app | [roamlygo.pages.dev](https://roamlygo.pages.dev) |
 | BS VYNE | Company site | [bsvyne.pages.dev](https://bsvyne.pages.dev) |
 | Yanisa Shop | Point-of-sale system | [yanisashop.dpdns.org](https://yanisashop.dpdns.org) |
