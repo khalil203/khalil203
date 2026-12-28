@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>K.LINKO JARVIS</title>
 <meta name="theme-color" content="#020812">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/dist/human.esm.js" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -14,12 +14,12 @@
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://api.groq.com" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=66">
+<link rel="stylesheet" href="style.css?v=67">
 </head>
 <body>
 <script>
 /* Force upgrade: if a newer JARVIS is published, clear old copies and reload it (checked on open and every 10 minutes). */
-window.APP_V = '66';
+window.APP_V = '67';
 window.checkUpdate = async (quiet) => {
   try {
     const d = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
@@ -99,23 +99,23 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
 </div>
 
 <nav class="bar">
-  <button id="btnType">Type</button>
-  <button id="btnMenu">Menu</button>
+  <button id="btnType"><span class="ui-icon" aria-hidden="true">✎</span> Type</button>
+  <button id="btnMenu"><span class="ui-icon" aria-hidden="true">☰</span> Menu</button>
 </nav>
 
 <section id="menu" class="sheet menu">
   <div class="grab" data-closesheet></div>
-  <button id="btnWindows" class="mrow">Windows</button>
-  <button id="btnMic" class="mrow tog">Microphone</button>
-  <button id="btnEye" class="mrow tog">Camera</button>
-  <button id="btnHand" class="mrow tog">Hand control</button>
-  <button id="btnChat" class="mrow">Conversation</button>
-  <button id="btnBrain" class="mrow">Brain</button>
-  <button id="btnAIStudio" class="mrow">AI Studio</button>
+  <button id="btnWindows" class="mrow"><span class="ui-icon" aria-hidden="true">▦</span> Windows</button>
+  <button id="btnMic" class="mrow tog"><span class="ui-icon" aria-hidden="true">♫</span> Microphone</button>
+  <button id="btnEye" class="mrow tog"><span class="ui-icon" aria-hidden="true">◉</span> Camera</button>
+  <button id="btnHand" class="mrow tog"><span class="ui-icon" aria-hidden="true">✋</span> Hand control</button>
+  <button id="btnChat" class="mrow"><span class="ui-icon" aria-hidden="true">▤</span> Conversation</button>
+  <button id="btnBrain" class="mrow"><span class="ui-icon" aria-hidden="true">✧</span> Brain</button>
+  <button id="btnAIStudio" class="mrow"><span class="ui-icon" aria-hidden="true">✳</span> AI Studio</button>
   <button id="btnFolder" class="mrow" hidden>Connect a folder</button>
   <button id="btnInstall" class="mrow" hidden>Install app</button>
   <button id="btnDesktop" class="mrow" hidden>Get the desktop app</button>
-  <button id="btnSettings" class="mrow">Settings</button>
+  <button id="btnSettings" class="mrow"><span class="ui-icon" aria-hidden="true">⚙</span> Settings</button>
 </section>
 
 <aside id="aiStudio" class="drawer ai-studio">
@@ -152,12 +152,12 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
   <div class="grab" data-closesheet></div>
   <div id="log" class="log"><p class="empty center">Your conversation will appear here.</p></div>
   <div class="quick" id="quick">
-    <button data-cmd="Plan my day: check my open tasks, today's briefing and the weather, then give me the 3 most valuable things to do today.">Plan my day</button>
-    <button data-cmd="What did you learn today? Give me the briefing and the single best money idea for me.">Briefing</button>
-    <button data-cmd="Find 3 ways I can make money online this week with zero cost, based on my skills and businesses. Be specific.">Money ideas</button>
-    <button data-cmd="Give me 5 short-video ideas for my TikTok and Facebook this week, each with a hook line and caption.">Content ideas</button>
-    <button data-fill="Draft a friendly, professional reply to this customer message: ">Reply to customer</button>
-    <button data-cmd="Pick the business of mine that needs it most and give me a free growth plan for this week, step by step.">Grow a business</button>
+    <button data-cmd="Plan my day: check my open tasks, today's briefing and the weather, then give me the 3 most valuable things to do today."><span class="ui-icon" aria-hidden="true">◷</span> Plan my day</button>
+    <button data-cmd="What did you learn today? Give me the briefing and the single best money idea for me."><span class="ui-icon" aria-hidden="true">▤</span> Briefing</button>
+    <button data-cmd="Find 3 ways I can make money online this week with zero cost, based on my skills and businesses. Be specific."><span class="ui-icon" aria-hidden="true">◇</span> Money ideas</button>
+    <button data-cmd="Give me 5 short-video ideas for my TikTok and Facebook this week, each with a hook line and caption."><span class="ui-icon" aria-hidden="true">▶</span> Content ideas</button>
+    <button data-fill="Draft a friendly, professional reply to this customer message: "><span class="ui-icon" aria-hidden="true">✉</span> Reply to customer</button>
+    <button data-cmd="Pick the business of mine that needs it most and give me a free growth plan for this week, step by step."><span class="ui-icon" aria-hidden="true">↗</span> Grow a business</button>
   </div>
   <form id="chat" autocomplete="off">
     <input id="msg" placeholder="Type a command">
@@ -266,20 +266,20 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=66"></script>
-<script src="tools.js?v=66"></script>
-<script src="app.js?v=66"></script>
-<script src="ext.js?v=66"></script>
-<script src="ai-studio.js?v=66"></script>
-<script src="files.js?v=66"></script>
-<script src="cloud.js?v=66"></script>
-<script src="builtin.js?v=66"></script>
-<script src="learn.js?v=66"></script>
-<script src="agents.js?v=66"></script>
-<script src="autonomy.js?v=66"></script>
-<script src="devices.js?v=66"></script>
-<script src="hud.js?v=66"></script>
-<script src="face-guard.js?v=66"></script>
-<script src="lock.js?v=66"></script>
+<script src="core.js?v=67" defer"></script>
+<script src="tools.js?v=67" defer"></script>
+<script src="app.js?v=67" defer"></script>
+<script src="ext.js?v=67" defer"></script>
+<script src="ai-studio.js?v=67" defer"></script>
+<script src="files.js?v=67" defer"></script>
+<script src="cloud.js?v=67" defer"></script>
+<script src="builtin.js?v=67" defer"></script>
+<script src="learn.js?v=67" defer"></script>
+<script src="agents.js?v=67" defer"></script>
+<script src="autonomy.js?v=67" defer"></script>
+<script src="devices.js?v=67" defer"></script>
+<script src="hud.js?v=67" defer"></script>
+<script src="face-guard.js?v=67" defer"></script>
+<script src="lock.js?v=67" defer"></script>
 </body>
 </html>
