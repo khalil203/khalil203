@@ -14,12 +14,12 @@
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://api.groq.com" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=63">
+<link rel="stylesheet" href="style.css?v=66">
 </head>
 <body>
 <script>
 /* Force upgrade: if a newer JARVIS is published, clear old copies and reload it (checked on open and every 10 minutes). */
-window.APP_V = '63';
+window.APP_V = '66';
 window.checkUpdate = async (quiet) => {
   try {
     const d = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
@@ -111,11 +111,42 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
   <button id="btnHand" class="mrow tog">Hand control</button>
   <button id="btnChat" class="mrow">Conversation</button>
   <button id="btnBrain" class="mrow">Brain</button>
+  <button id="btnAIStudio" class="mrow">AI Studio</button>
   <button id="btnFolder" class="mrow" hidden>Connect a folder</button>
   <button id="btnInstall" class="mrow" hidden>Install app</button>
   <button id="btnDesktop" class="mrow" hidden>Get the desktop app</button>
   <button id="btnSettings" class="mrow">Settings</button>
 </section>
+
+<aside id="aiStudio" class="drawer ai-studio">
+  <h2>AI Studio <button id="aiStudioClose" class="x" type="button">Close</button></h2>
+  <p class="ai-intro">Open-model workspace inside JARVIS. Prepare prompts, explore models and launch free-tier GPU notebooks.</p>
+  <div class="ai-categories" role="group" aria-label="AI category">
+    <button type="button" data-ai-category="image" class="on">▧ Image</button>
+    <button type="button" data-ai-category="video">▶ Video</button>
+    <button type="button" data-ai-category="coding">⌘ Coding</button>
+    <button type="button" data-ai-category="voice">◖ Voice</button>
+  </div>
+  <section class="ai-workspace">
+    <label for="aiModel">MODEL</label>
+    <select id="aiModel"></select>
+    <p id="aiModelDescription" class="ai-muted"></p>
+    <label for="aiPrompt">PROMPT / TASK</label>
+    <textarea id="aiPrompt" rows="6" placeholder="Describe what you want to create or build..."></textarea>
+    <div class="ai-prompt-tools"><span id="aiPromptHint">Describe your task.</span><button id="aiClear" type="button">Clear</button></div>
+    <div class="ai-actions"><button id="aiCopy" type="button">Copy prompt</button><a id="aiModelDetails" target="_blank" rel="noopener noreferrer">Model details ↗</a></div>
+  </section>
+  <section class="ai-launch">
+    <h3><span id="aiLaunchIcon">▧</span> Run on free GPU</h3>
+    <p>Open a notebook, select an available GPU and run its setup cells. Generation runs in that temporary session.</p>
+    <a id="aiColab" class="ai-primary" target="_blank" rel="noopener noreferrer">Open Google Colab ↗</a>
+    <a id="aiKaggle" target="_blank" rel="noopener noreferrer">Open Kaggle Notebooks ↗</a>
+    <small>Free GPU access is limited by provider quotas and availability. This launcher does not host an inference server.</small>
+  </section>
+  <h3 class="ai-library-title">Open model library</h3>
+  <div id="aiModelGrid" class="ai-model-grid"></div>
+  <div id="aiStudioToast" class="ai-toast" role="status" aria-live="polite"></div>
+</aside>
 
 <section id="sheet" class="sheet">
   <div class="grab" data-closesheet></div>
@@ -235,19 +266,20 @@ checkUpdate(false); setInterval(() => checkUpdate(true), 600000);
   <div id="brainBody"></div>
 </aside>
 
-<script src="core.js?v=63"></script>
-<script src="tools.js?v=63"></script>
-<script src="app.js?v=63"></script>
-<script src="ext.js?v=63"></script>
-<script src="files.js?v=63"></script>
-<script src="cloud.js?v=63"></script>
-<script src="builtin.js?v=63"></script>
-<script src="learn.js?v=63"></script>
-<script src="agents.js?v=63"></script>
-<script src="autonomy.js?v=63"></script>
-<script src="devices.js?v=63"></script>
-<script src="hud.js?v=63"></script>
-<script src="face-guard.js?v=63"></script>
-<script src="lock.js?v=63"></script>
+<script src="core.js?v=66"></script>
+<script src="tools.js?v=66"></script>
+<script src="app.js?v=66"></script>
+<script src="ext.js?v=66"></script>
+<script src="ai-studio.js?v=66"></script>
+<script src="files.js?v=66"></script>
+<script src="cloud.js?v=66"></script>
+<script src="builtin.js?v=66"></script>
+<script src="learn.js?v=66"></script>
+<script src="agents.js?v=66"></script>
+<script src="autonomy.js?v=66"></script>
+<script src="devices.js?v=66"></script>
+<script src="hud.js?v=66"></script>
+<script src="face-guard.js?v=66"></script>
+<script src="lock.js?v=66"></script>
 </body>
 </html>

@@ -239,3 +239,34 @@ input,select,textarea{border-radius:7px}
 @media(prefers-reduced-motion:reduce){
   .ring,.ring.ok,.steps li{transform:none!important}
 }
+
+
+/* v66 — AI Studio uses JARVIS's native HUD palette and drawer system. */
+.ai-studio{width:min(760px,100%);z-index:24}
+.ai-studio .ai-intro{color:var(--soft);font-size:15px;margin:0 0 14px}
+.ai-categories{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:10px 0 14px}
+.ai-categories button{padding:9px 5px;font-size:15px;color:var(--soft);border-color:var(--line)}
+.ai-categories button.on{color:var(--ice);border-color:var(--ice);background:#7fe9ff14}
+.ai-workspace,.ai-launch{border:1px solid var(--line);background:#031120a8;padding:14px;margin:10px 0}
+.ai-studio label{display:block;color:var(--soft);font:500 12px/1.4 Rajdhani,system-ui;letter-spacing:.12em;margin:9px 0 5px}
+.ai-studio select,.ai-studio textarea{width:100%;background:var(--void);color:var(--white);border:1px solid var(--line);border-radius:7px;padding:10px;font:16px/1.45 Rajdhani,system-ui}
+.ai-studio textarea{resize:vertical;min-height:120px}
+.ai-muted,.ai-launch p,.ai-launch small{color:var(--soft);font-size:14px}
+.ai-muted{min-height:2.4em;margin:8px 0 14px}
+.ai-prompt-tools,.ai-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ai-prompt-tools span{color:var(--soft);font-size:13px}
+.ai-prompt-tools button,.ai-actions button,.ai-actions a,.ai-launch>a{font-size:14px;text-decoration:none}
+.ai-actions a,.ai-launch>a{display:inline-block;padding:7px 12px;border:1px solid var(--line);border-radius:7px;color:var(--ice)}
+.ai-launch h3,.ai-library-title{font-size:17px;color:var(--ice);font-weight:500;margin:4px 0 8px}
+.ai-launch h3 span{display:inline-grid;place-items:center;width:30px;height:30px;border:1px solid var(--line);margin-right:7px}
+.ai-launch .ai-primary{background:var(--ice);color:var(--void);border-color:var(--ice);margin-right:6px}
+.ai-launch small{display:block;margin-top:10px;line-height:1.45}
+.ai-model-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:20px}
+.ai-model-card{min-width:0;border:1px solid var(--line);padding:11px;background:#031120a8}
+.ai-model-card small{display:block;color:var(--ice);font-size:11px;letter-spacing:.1em}
+.ai-model-card b{display:block;margin:5px 0;font-size:15px;font-weight:500}
+.ai-model-card p{color:var(--soft);font-size:13px;margin:0 0 8px}
+.ai-model-card a{color:var(--ice);font-size:13px}
+.ai-toast{position:sticky;bottom:8px;margin:8px auto 0;width:max-content;max-width:100%;padding:8px 13px;background:var(--ice);color:var(--void);opacity:0;pointer-events:none;transition:opacity .2s}
+.ai-toast.show{opacity:1}
+@media(max-width:520px){.ai-studio{padding:14px}.ai-model-grid{grid-template-columns:1fr}.ai-categories{gap:4px}.ai-categories button{font-size:13px;padding:8px 2px}}
